@@ -129,3 +129,10 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - `004_mdm_item_projection.sql`로 `plm.products.legacy_mdm_item_id uuid`와 Outbox 대상별 완료·종단 실패 기록 컬럼을 추가했다. MDM 4xx는 `failed_at`·`failure_reason`만 기록하고 `attempts`는 증가시키지 않으며 5xx·네트워크·토큰 오류는 기존 재시도 경로를 따른다.
 - MDM 위임이 활성화되면 MES와 MDM 완료를 각각 보존한 뒤에만 `published_at`을 기록한다. 따라서 한 대상만 성공한 이벤트가 이미 성공한 대상에 재전송되지 않는다.
 - 정적 검증은 `npm test` 40 pass와 DB URL을 주입한 `prisma validate`로 통과했다. 실제 Step 10은 PLM 004 적용·Keycloak 서비스계정 시드·MDM과 PLM OIDC 기동 후에만 실행한다.
+
+## 2026-07-26 R-2 런타임 인수 시도
+
+- PLM 004 Migration을 정본 `axedp`에 적용했다. `legacy_mdm_item_id`와 Outbox 전달·실패 기록 4개 컬럼이 존재함을 확인했다.
+- Keycloak actor 시드는 `OK 41 · FAIL 0`, `svc-plm-relay` 시드는 `OK 17 · FAIL 0`이었다. 후자는 MDM 위임 경로가 400까지 도달해 가드·전용 역할 인가가 통과했음을 확인했다.
+- PLM은 OIDC와 서비스계정 환경으로, MDM은 4010에서 기동한 상태로 Step 10을 실행했다. 첫 시도는 MES 4000 미기동으로 중단됐고, 표준 MES 기동 뒤 재실행은 Step 1의 `POST /api/work-orders`가 HTTP 500을 반환해 중단됐다.
+- 따라서 D-PLM-01은 **실관통 미판정**이다. 이 500은 Step 8 이전의 MES 작업지시 생성에서 발생했고 R-2 릴레이·MDM 투영을 호출하지 않았다. MES 워크트리에 기존 사용자 변경이 있어 Codex는 수정하지 않았다. MES 런타임 원인 해소 후 스크립트를 수정 없이 다시 실행한다.
