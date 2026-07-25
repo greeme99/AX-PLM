@@ -52,3 +52,14 @@
 - **차단 원인.** Keycloak v2가 속성 영속과 grant 오류 가시성은 보완했지만, PLM이 요구하는 표준 subject claim을 실제 access token에 넣지 못했다. 원시 token decode 결과는 세 actor 모두 `sub=None`, `preferred_username=None`, `company_code=1000`이었다.
 - **소유권 준수.** `platform/infra/keycloak`, `wave3-e2e-plm-mes.sh`, PLM SoD·OIDC 구현은 수정하지 않았다. 검증용 MES·PLM 개발 서버와 Keycloak 컨테이너는 재실행 후 종료했다. Step 1~7이 생성한 데이터는 Claude 소유 스크립트의 증적이므로 변경하지 않았다.
 - **다음 조치.** Claude가 Keycloak v2의 `sub` claim 생성과 §8의 subject 고유성 검증을 수정한 뒤, 같은 무수정 R-1을 다시 실행해야 한다. R-2는 R-1 성공 이후 조건이므로 착수하지 않는다.
+
+## 2026-07-25 Claude 통보 — ADR-024 발효 (Event Archive · P-B9)
+
+24호 §5-1에 **R-6(Event Archive 배선)** 을 예고로 추가했다. 설계 정본은 `Project_document/26_Event_Archive_설계서_v1.md`다.
+
+- **배경.** 귀 팀 C-2 회신에서 드러난 "발행 보류 9종이 EIS 대기" 병목을 EA가 재검토했다(`25_EIS_우선순위_재검토_v1.md`). 결론은 **EIS 본체는 P4 유지, Data Platform 수집 계층(Event Archive)만 P2로 분리 상향**이다. 귀 팀의 "발행 보류" 판단은 그대로 유효하다.
+- **⚠ P-B9 아카이브 비집계.** **Event Archive는 소비자로 집계하지 않는다.** 21 대장 "소비자" 칸에 기재 금지, 아카이브 수신으로 D1~D3 등급이 바뀌지 않는다. **"아카이브가 받으니 고아 발행이 아니다"는 P-B4·P-B7 위반**이다. 회신·보고에서 아카이브를 소비자로 계산하지 않는다.
+- **R-6 범위.** 소유 도메인 Outbox에 `archived_at` 컬럼 추가 + 릴레이에 아카이브를 **추가 대상**으로 배선 + `ARCHIVE_URL` 환경변수. 기존 업무 소비자 전달은 변경하지 않는다.
+- **착수 조건.** `R-1 완료 → R-2 완료 → Claude의 apps/archive 가동 통지 → R-6`. **지금 착수하지 않는다.** 아카이브 앱이 뜨기 전에 배선만 하면 실패 로그만 쌓인다.
+- **제외.** `crm.interaction.recorded` 등 개인정보 포함 이벤트는 개인정보 정책 승인 전까지 배선에서 제외한다(26 §9-3).
+- **발행 재개 시점.** 발행 보류 이벤트의 재개는 **각 도메인 G1 DDL 적용 시점**이다(ADR-024 A-4). 아카이브가 생겨도 지금 발행을 켜지 않는다.
