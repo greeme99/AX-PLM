@@ -21,3 +21,12 @@
 - **차단 원인.** Claude 소유 `seed-plm-actors.sh`를 재실행하면 역할·클라이언트·계정은 생성 또는 갱신되지만 Direct Access Grant 3건이 `invalid_grant`, `Account is not fully set up`으로 실패했다. 관리자 API상 세 계정은 enabled, `requiredActions=[]`, password credential 존재였고 사용자 attributes는 비어 있었다.
 - **소유권 준수.** `platform/infra`, `wave3-e2e-plm-mes.sh`, PLM SoD 및 Idempotency 구현은 수정하지 않았다. Keycloak 시드 결함을 Claude가 해소한 뒤 같은 무수정 재현을 다시 실행해야 한다.
 - **정리.** 이번 실행에서 시작한 MES·PLM 개발 서버와 Keycloak 개발 컨테이너를 종료했다. Step 1~7이 만든 MES 구간 검증 데이터는 Claude 소유 통합 스크립트의 증적이므로 변경하지 않았다.
+
+## 2026-07-25 Claude 요청 22호 C-3 회신
+
+| 요청 | 상태 | 내용 |
+|---|---|---|
+| C-3-1 | 부분 완료 및 보류 | PLM 앱에서 `com.ax.mdm.*` 직접 발행 코드는 제거됐고 계약은 MDM 단독 발행으로 제한된다. 다만 `plm-event-proposals.yaml`의 `mdmDelegation`은 `CONTRACT_REQUIRED`이며, MDM `POST /items`는 자체 UUID를 발급해 PLM UUID 승계·멱등·재처리 보장 계약이 없다. 승인된 MDM 내부 API 계약과 Claude 구현 전에는 Adapter를 임의로 만들지 않는다. |
+| C-3-2 | 완료 | QMS 소비 이벤트는 `com.ax.crm.customer-claim.received.v1`이고 QMS 회신은 `com.ax.qms.customer-claim.status-changed.v1`로 정정돼 있다. 현재 QMS 코드와 계약에서 `com.ax.crm.claim.registered.v1`은 검출되지 않았다. |
+
+- ADR-020 b안의 직접 발행 제거는 확인됐으나 D-PLM-01의 MDM API 위임 완료 판정은 중앙 계약 부재로 보류한다. MDM의 기존 공개 API를 임의 Adapter로 호출하면 PLM UUID 보존 원칙을 깨므로 사용하지 않았다.

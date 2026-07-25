@@ -72,3 +72,9 @@
 - [ ] SoD 403·업무 트리거 Outbox·MES 자동 반영 확인.
 - [x] 결과를 `AX-PLM/context-notes.md`에 P-B6 형식으로 기록.
 - [ ] Claude가 Keycloak 시드의 Direct Access Grant 실패를 해소한 뒤 재실행.
+
+## 2026-07-25 C-3 잔여 부채 확인
+
+- [x] PLM 앱의 `com.ax.mdm.*` 직접 발행 코드가 제거된 것을 확인.
+- [x] QMS Claim 이벤트 정정이 현재 계약과 코드에 반영된 것을 확인.
+- [x] MDM 내부 API 위임 계약 부재를 보류 사유로 기록.
