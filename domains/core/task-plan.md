@@ -95,3 +95,9 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 2. PLM을 OIDC 모드로, MES를 승인된 기본 설정으로 기동한다. 검증은 PLM Ready와 MES API 응답으로 한다.
 3. Claude 소유 `wave3-e2e-plm-mes.sh`를 수정 없이 1회 실행한다. 검증은 SoD 403, 업무 릴리즈 Outbox, MES 자동 반영과 최종 `FAIL 0 · SKIP 0`이다.
 4. P-B6 재현 결과를 `AX-PLM/context-notes.md`에 기록한다. 검증은 실행 주체·일시·PASS·FAIL·SKIP이 남는 것으로 한다.
+
+## 2026-07-25 R-1-3 선택 교차재현 계획
+
+1. Claude 소유 시드 v3와 OIDC 런타임의 사전조건을 변경 없이 확인한다. 검증은 세 actor의 서로 다른 `sub`와 PLM·MES Ready 응답으로 한다.
+2. Claude 소유 `wave3-e2e-plm-mes.sh`를 수정 없이 1회 실행한다. 검증은 Step 8 SoD 403·Release Outbox·MES 자동 반영과 최종 `PASS 35 · FAIL 0 · SKIP 0`으로 한다.
+3. 실행 주체·일시·판정을 `w3-4-runtime-support-findings.md`에 기록한다. 검증은 C3의 기존 확정 판정과 교차재현의 성격이 구분돼 있는 것으로 한다.

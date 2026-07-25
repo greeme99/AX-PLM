@@ -85,5 +85,12 @@
 - [x] 세 actor access token의 `sub` 누락을 확인하고 §8 검증 누락 기록.
 - [x] PLM OIDC와 MES 기동 확인.
 - [x] 수정 없는 제3자 재현 1회 실행.
-- [ ] SoD 403·Outbox 적재·MES 자동 반영 확인.
+- [x] SoD 403·Outbox 적재·MES 자동 반영 확인. 시드 v3 교차재현에서 PASS 35 · FAIL 0 · SKIP 0.
 - [x] 결과를 `AX-PLM/context-notes.md`에 P-B6 형식으로 기록.
+
+## 2026-07-25 R-1-3 선택 교차재현
+
+- [x] Keycloak 시드 v3의 3-actor subject 상이와 PLM·MES 런타임 준비 확인.
+- [x] Claude 소유 통합 스크립트를 수정 없이 1회 실행.
+- [x] SoD 403·Release Outbox·MES 자동 반영·무우회 검사와 `PASS 35 · FAIL 0 · SKIP 0` 확인.
+- [x] 실행 주체·일시·판정을 `w3-4-runtime-support-findings.md`에 기록.
