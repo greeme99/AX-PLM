@@ -122,3 +122,10 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - R-2 구현 착수에는 다음 기준선 결정이 필요하다. PLM 릴레이용 Keycloak 서비스 클라이언트와 허용 역할, Client Credentials의 환경변수 계약과 비밀 주입 책임, 그리고 토큰의 `companyCode` 클레임 발급 방식이다. 결정 후 동일 Outbox event id를 `Idempotency-Key`로 유지해 5xx 재시도를 구현한다.
 
 **회신 요청 1건.** Step 10 V-5가 **`plm.products.legacy_mdm_item_id`** 컬럼을 읽는다. 실제 컬럼명이 다르면 회신해 달라 — Claude가 스크립트를 맞춘다. 도메인 스키마는 귀 팀 소유이므로 컬럼명 확정은 Codex 몫이다.
+
+## 2026-07-26 R-2 서비스계정 기준선 반영과 정적 검증
+
+- 문서 27 기준선에 따라 `svc-plm-relay` Client Credentials를 사용한다. 릴레이는 `MDM_RELAY_TOKEN_URL`·`MDM_RELAY_CLIENT_ID`·`MDM_RELAY_CLIENT_SECRET`을 읽고 JWT `exp - 30초`까지만 메모리에 캐시한다. 토큰·비밀은 DB나 파일에 저장하지 않는다.
+- `004_mdm_item_projection.sql`로 `plm.products.legacy_mdm_item_id uuid`와 Outbox 대상별 완료·종단 실패 기록 컬럼을 추가했다. MDM 4xx는 `failed_at`·`failure_reason`만 기록하고 `attempts`는 증가시키지 않으며 5xx·네트워크·토큰 오류는 기존 재시도 경로를 따른다.
+- MDM 위임이 활성화되면 MES와 MDM 완료를 각각 보존한 뒤에만 `published_at`을 기록한다. 따라서 한 대상만 성공한 이벤트가 이미 성공한 대상에 재전송되지 않는다.
+- 정적 검증은 `npm test` 40 pass와 DB URL을 주입한 `prisma validate`로 통과했다. 실제 Step 10은 PLM 004 적용·Keycloak 서비스계정 시드·MDM과 PLM OIDC 기동 후에만 실행한다.

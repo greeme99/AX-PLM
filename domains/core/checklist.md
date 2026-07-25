@@ -99,7 +99,7 @@
 
 - [x] ADR-023과 MDM 전용 위임 API 계약 확인.
 - [x] 사용자 환경의 MDM 001~003 마이그레이션 적용·기동·OIDC 엔드포인트 확인.
-- [ ] PLM Outbox 서비스 계정의 Client Credentials·역할·회사 클레임 계약 확정.
-- [ ] MES·MDM 2-대상 Outbox 릴레이 구현.
-- [ ] `plm.products.legacy_mdm_item_id` Migration·Prisma `legacyMdmItemId` 기록과 4xx 비재시도·5xx 재시도 테스트.
+- [x] PLM Outbox 서비스 계정의 Client Credentials·역할·회사 클레임 계약 확정.
+- [x] MES·MDM 2-대상 Outbox 릴레이 구현.
+- [x] `plm.products.legacy_mdm_item_id` Migration·Prisma `legacyMdmItemId` 기록과 4xx 비재시도·5xx 재시도 테스트.
 - [ ] 실제 릴리즈 Outbox 기반 위임 검증 증적 인계.
