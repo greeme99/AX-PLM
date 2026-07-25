@@ -1,0 +1,126 @@
+# AX-PLM Event 계약과 MDM 소유 발행 경계를 정의한다.
+catalogVersion: 0.2.0-adr-020
+cloudEventsVersion: "1.0"
+owner: PLM
+sourceProposal: urn:ax:plm
+
+mdmOwnedEvents:
+  - type: com.ax.mdm.item.created.v1
+    rule: MDM만 발행하며 PLM 직접 발행을 금지한다.
+  - type: com.ax.mdm.item.updated.v1
+    rule: MDM만 발행하며 PLM 직접 발행을 금지한다.
+  - type: com.ax.mdm.item.deactivated.v1
+    rule: MDM만 발행하며 PLM 직접 발행을 금지한다.
+  - type: com.ax.mdm.bom.released.v1
+    rule: MDM만 발행하며 PLM 직접 발행을 금지한다.
+
+mdmDelegation:
+  mode: INTERNAL_API
+  status: CONTRACT_REQUIRED
+  rule: 승인된 멱등·재처리 계약 전까지 PLM이 임의 호출이나 대체 Event를 추가하지 않는다.
+
+registeredEvents:
+  - type: com.ax.plm.revision.released.v1
+    version: 1
+    trigger: ItemRevision이 RELEASED로 전이하고 이전 Current Revision이 SUPERSEDED될 때.
+    businessKey: "{companyCode}:{productId}:{revisionCode}"
+    payload:
+      required:
+        - productId
+        - productCode
+        - revisionId
+        - revisionCode
+        - status
+        - effectiveFrom
+        - companyCode
+      properties:
+        productId: { type: string, format: uuid }
+        productCode: { type: string }
+        revisionId: { type: string, format: uuid }
+        revisionCode: { type: string }
+        status: { type: string, const: RELEASED }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date, optional: true }
+        supersedesRevisionId: { type: string, format: uuid, optional: true }
+        changeId: { type: string, format: uuid, optional: true }
+        drawingNo: { type: string, optional: true }
+        companyCode: { type: string }
+
+  - type: com.ax.plm.engineering-change.approved.v1
+    version: 1
+    trigger: ECR 또는 ECO가 APPROVED로 전이할 때.
+    businessKey: "{companyCode}:{changeNo}"
+    payload:
+      required:
+        - changeId
+        - changeNo
+        - changeType
+        - status
+        - approvedAt
+        - approvedBy
+        - companyCode
+      properties:
+        changeId: { type: string, format: uuid }
+        changeNo: { type: string }
+        changeType: { type: string, enum: [ECR, ECO] }
+        status: { type: string, const: APPROVED }
+        approvedAt: { type: string, format: date-time }
+        approvedBy: { type: string }
+        sourceSystem: { type: string, optional: true }
+        sourceRefType: { type: string, optional: true }
+        sourceRefId: { type: string, optional: true }
+        impactedTargets:
+          type: array
+          items:
+            targetType: { type: string }
+            targetId: { type: string }
+        companyCode: { type: string }
+
+  - type: com.ax.plm.engineering-change.completed.v1
+    version: 1
+    trigger: ECO 시행 Action과 새 Baseline 검증이 끝나 COMPLETED로 전이할 때.
+    businessKey: "{companyCode}:{changeNo}"
+    payload:
+      required:
+        - changeId
+        - changeNo
+        - status
+        - completedAt
+        - releasedRevisionIds
+        - companyCode
+      properties:
+        changeId: { type: string, format: uuid }
+        changeNo: { type: string }
+        status: { type: string, const: COMPLETED }
+        completedAt: { type: string, format: date-time }
+        releasedRevisionIds:
+          type: array
+          items: { type: string, format: uuid }
+        releasedStructureIds:
+          type: array
+          items: { type: string, format: uuid }
+        sourceSystem: { type: string, optional: true }
+        sourceRefType: { type: string, optional: true }
+        sourceRefId: { type: string, optional: true }
+        companyCode: { type: string }
+
+delivery:
+  mode: at-least-once
+  producer:
+    pattern: transactional-outbox
+  consumer:
+    idempotency:
+      keys: [eventId, businessKey, payloadHash]
+  retry:
+    required: true
+  dlq:
+    required: true
+  ordering:
+    key: businessKey
+
+compatibilityRules:
+  - 기존 필수 필드 삭제와 의미 변경을 금지한다.
+  - 선택 필드 가산은 하위호환 검증 후 허용한다.
+  - Event ID는 재시도에서 유지한다.
+  - Product UUID와 Product Code를 Cutover 전후 유지한다.
+  - 중앙 Catalog 등록과 버전 승격은 Platform Team이 수행한다.

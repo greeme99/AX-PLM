@@ -1,0 +1,973 @@
+# AX-PLM 승인 Contract와 G2-2 EBOM Lifecycle 보완을 정의하며 중앙 패키지는 변경하지 않는다.
+openapi: 3.1.0
+info:
+  title: AX PLM Service API
+  version: 0.3.0-g2-2
+  description: >
+    Product·Revision·EBOM·Engineering Change·Engineering Document 메타데이터의
+    독립 PLM 후보 계약이다. 모든 쓰기는 Idempotency-Key가 필수이고 오류는
+    RFC 9457 Problem Details를 사용한다.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - { name: Health }
+  - { name: Products }
+  - { name: Revisions }
+  - { name: Structures }
+  - { name: EngineeringChanges }
+  - { name: EngineeringDocuments }
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: 서비스 Health
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ProductStatus" } }
+        - { name: productType, in: query, schema: { $ref: "#/components/schemas/ProductType" } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Product 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductPage" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Products]
+      operationId: createProduct
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductCreate" }
+      responses:
+        "201":
+          description: Product 생성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /products/{id}:
+    get:
+      tags: [Products]
+      operationId: getProduct
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Product 상세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Products]
+      operationId: updateProduct
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/IfMatchVersion" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductUpdate" }
+      responses:
+        "200":
+          description: Product 수정
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /products/{id}/revisions:
+    get:
+      tags: [Revisions]
+      operationId: listProductRevisions
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Product Revision 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ItemRevision" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Revisions]
+      operationId: createProductRevision
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RevisionCreate" }
+      responses:
+        "201":
+          description: Draft Revision 생성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemRevision" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}:
+    get:
+      tags: [Revisions]
+      operationId: getRevision
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Revision 상세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemRevision" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Revisions]
+      operationId: updateRevision
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/IfMatchVersion" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RevisionUpdate" }
+      responses:
+        "200":
+          description: Draft Revision 수정
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemRevision" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}/submit:
+    post:
+      tags: [Revisions]
+      operationId: submitRevision
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: Revision 검토 제출
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemRevision" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}/release:
+    post:
+      tags: [Revisions]
+      operationId: releaseRevision
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalCommand" }
+      responses:
+        "200":
+          description: Revision Release와 이전 Revision Supersede
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemRevision" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}/review:
+    post:
+      tags: [Revisions]
+      operationId: reviewRevision
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewCommand" }
+      responses:
+        "200":
+          description: Reviewer 검토 완료 증적 기록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemRevision" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}/structures:
+    get:
+      tags: [Structures]
+      operationId: listRevisionStructures
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Revision EBOM 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProductStructure" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Structures]
+      operationId: createRevisionStructure
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StructureCreate" }
+      responses:
+        "201":
+          description: Draft EBOM 생성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductStructure" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /structures/{id}:
+    get:
+      tags: [Structures]
+      operationId: getStructure
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: EBOM 상세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductStructure" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Structures]
+      operationId: updateStructure
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/IfMatchVersion" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StructureUpdate" }
+      responses:
+        "200":
+          description: Draft EBOM 수정
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductStructure" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /structures/{id}/release:
+    post:
+      tags: [Structures]
+      operationId: releaseStructure
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalCommand" }
+      responses:
+        "200":
+          description: EBOM Release
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductStructure" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /structures/{id}/submit:
+    post:
+      tags: [Structures]
+      operationId: submitStructure
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: EBOM 검토 제출
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductStructure" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /structures/{id}/review:
+    post:
+      tags: [Structures]
+      operationId: reviewStructure
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewCommand" }
+      responses:
+        "200":
+          description: EBOM Reviewer 검토 완료 증적 기록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductStructure" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /products/{id}/where-used:
+    get:
+      tags: [Structures]
+      operationId: getProductWhereUsed
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Component Where-used 결과
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WhereUsedResult" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes:
+    get:
+      tags: [EngineeringChanges]
+      operationId: listEngineeringChanges
+      parameters:
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/ChangeType" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ChangeStatus" } }
+        - { name: sourceSystem, in: query, schema: { type: string, maxLength: 30 } }
+        - { name: sourceRefId, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Engineering Change 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EngineeringChange" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [EngineeringChanges]
+      operationId: createEngineeringChange
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangeCreate" }
+      responses:
+        "201":
+          description: ECR 또는 ECO Draft 생성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}:
+    get:
+      tags: [EngineeringChanges]
+      operationId: getEngineeringChange
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Engineering Change 상세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/submit:
+    post:
+      tags: [EngineeringChanges]
+      operationId: submitEngineeringChange
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: Engineering Change 제출
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/impacts:
+    post:
+      tags: [EngineeringChanges]
+      operationId: addChangeImpact
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImpactCreate" }
+      responses:
+        "201":
+          description: 변경 영향 Snapshot 등록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeImpact" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/approve:
+    post:
+      tags: [EngineeringChanges]
+      operationId: approveEngineeringChange
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApprovalCommand" }
+      responses:
+        "200":
+          description: ECR 또는 ECO 승인
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/reject:
+    post:
+      tags: [EngineeringChanges]
+      operationId: rejectEngineeringChange
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RejectionCommand" }
+      responses:
+        "200":
+          description: ECR 또는 ECO 반려
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/convert-to-eco:
+    post:
+      tags: [EngineeringChanges]
+      operationId: convertEcrToEco
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201":
+          description: 승인 ECR 기반 ECO Draft 생성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/start:
+    post:
+      tags: [EngineeringChanges]
+      operationId: startEngineeringChangeImplementation
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: 승인 ECO 시행 시작
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/complete:
+    post:
+      tags: [EngineeringChanges]
+      operationId: completeEngineeringChange
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangeCompletionCommand" }
+      responses:
+        "200":
+          description: ECO 완료와 새 Baseline Release
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringChange" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-documents:
+    post:
+      tags: [EngineeringDocuments]
+      operationId: createEngineeringDocument
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentCreate" }
+      responses:
+        "201":
+          description: Engineering Document 메타데이터 생성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringDocument" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-documents/{id}:
+    get:
+      tags: [EngineeringDocuments]
+      operationId: getEngineeringDocument
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Engineering Document 메타데이터 조회
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringDocument" }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    IfMatchVersion:
+      name: If-Match-Version
+      in: header
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  responses:
+    Error:
+      description: RFC 9457 Problem Details
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: 상태·Version·불변식 충돌
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: 역할·직무분리·회사 경계 위반
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Health:
+      type: object
+      required: [status, service, version]
+      properties:
+        status: { type: string, const: ok }
+        service: { type: string, const: ax-plm }
+        version: { type: string }
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    ProductType:
+      type: string
+      enum: [PRODUCT, SEMI_PRODUCT, RAW_MATERIAL, COMPONENT, CONSUMABLE]
+    ProductStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, INACTIVE, OBSOLETE]
+    RevisionStatus:
+      type: string
+      enum: [DRAFT, IN_REVIEW, RELEASED, SUPERSEDED, CANCELLED]
+    StructureStatus:
+      type: string
+      enum: [DRAFT, IN_REVIEW, RELEASED, SUPERSEDED]
+    ChangeType:
+      type: string
+      enum: [ECR, ECO]
+    ChangeStatus:
+      type: string
+      enum: [DRAFT, SUBMITTED, IMPACT_ANALYSIS, APPROVED, CONVERTED, REJECTED, IN_IMPLEMENTATION, COMPLETED, CANCELLED]
+    ChangePriority:
+      type: string
+      enum: [LOW, MEDIUM, HIGH, CRITICAL]
+    DocumentStatus:
+      type: string
+      enum: [DRAFT, IN_REVIEW, RELEASED, SUPERSEDED, CANCELLED]
+
+    Product:
+      type: object
+      required: [id, productCode, productName, productType, baseUom, status, companyCode, version]
+      properties:
+        id: { type: string, format: uuid, description: MDM Item UUID 승계 }
+        productCode: { type: string, maxLength: 50 }
+        productName: { type: string, maxLength: 200 }
+        productNameEn: { type: string, maxLength: 200 }
+        productType: { $ref: "#/components/schemas/ProductType" }
+        productGroup: { type: string, maxLength: 50 }
+        baseUom: { type: string, maxLength: 10 }
+        status: { $ref: "#/components/schemas/ProductStatus" }
+        companyCode: { type: string, maxLength: 10 }
+        plantCode: { type: string, maxLength: 10 }
+        currentRevisionId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProductCreate:
+      type: object
+      required: [productCode, productName, productType, baseUom]
+      properties:
+        productCode: { type: string, maxLength: 50 }
+        productName: { type: string, maxLength: 200 }
+        productNameEn: { type: string, maxLength: 200 }
+        productType: { $ref: "#/components/schemas/ProductType" }
+        productGroup: { type: string, maxLength: 50 }
+        baseUom: { type: string, maxLength: 10 }
+        plantCode: { type: string, maxLength: 10 }
+        legacyMdmItemId: { type: string, format: uuid }
+    ProductUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        productName: { type: string, maxLength: 200 }
+        productNameEn: { type: string, maxLength: 200 }
+        productGroup: { type: string, maxLength: 50 }
+        status: { $ref: "#/components/schemas/ProductStatus" }
+    ProductPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer }
+
+    ItemRevision:
+      type: object
+      required: [id, productId, revisionCode, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        revisionCode: { type: string, maxLength: 20 }
+        spec: { type: string, maxLength: 2000 }
+        drawingNo: { type: string, maxLength: 100 }
+        status: { $ref: "#/components/schemas/RevisionStatus" }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date }
+        releasedAt: { type: string, format: date-time }
+        releasedBy: { type: string, maxLength: 100 }
+        submittedAt: { type: string, format: date-time }
+        submittedBy: { type: string, maxLength: 100 }
+        reviewedAt: { type: string, format: date-time }
+        reviewedBy: { type: string, maxLength: 100 }
+        reviewComment: { type: string, maxLength: 2000 }
+        supersedesRevisionId: { type: string, format: uuid }
+        changeId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+    RevisionCreate:
+      type: object
+      required: [revisionCode]
+      properties:
+        revisionCode: { type: string, maxLength: 20 }
+        spec: { type: string, maxLength: 2000 }
+        drawingNo: { type: string, maxLength: 100 }
+        effectiveFrom: { type: string, format: date }
+        supersedesRevisionId: { type: string, format: uuid }
+        changeId: { type: string, format: uuid }
+    RevisionUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        spec: { type: string, maxLength: 2000 }
+        drawingNo: { type: string, maxLength: 100 }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date }
+
+    ProductStructure:
+      type: object
+      required: [id, parentRevisionId, structureVersion, status, lines, version]
+      properties:
+        id: { type: string, format: uuid }
+        parentRevisionId: { type: string, format: uuid }
+        structureVersion: { type: string, maxLength: 20 }
+        status: { $ref: "#/components/schemas/StructureStatus" }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date }
+        legacyMdmBomId: { type: string, format: uuid }
+        createdBy: { type: string, maxLength: 100 }
+        submittedAt: { type: string, format: date-time }
+        submittedBy: { type: string, maxLength: 100 }
+        reviewedAt: { type: string, format: date-time }
+        reviewedBy: { type: string, maxLength: 100 }
+        reviewComment: { type: string, maxLength: 2000 }
+        releasedAt: { type: string, format: date-time }
+        releasedBy: { type: string, maxLength: 100 }
+        previousStructureId: { type: string, format: uuid }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/StructureLine" }
+        version: { type: integer, minimum: 1 }
+    StructureLine:
+      type: object
+      required: [id, sequence, componentProductId, quantity, scrapRate]
+      properties:
+        id: { type: string, format: uuid }
+        sequence: { type: integer, minimum: 1 }
+        componentProductId: { type: string, format: uuid }
+        componentRevisionId: { type: string, format: uuid }
+        quantity: { type: string, pattern: "^[0-9]+(\\.[0-9]{1,6})?$" }
+        scrapRate: { type: string, pattern: "^(0(\\.[0-9]{1,4})?|1(\\.0{1,4})?)$" }
+        note: { type: string, maxLength: 500 }
+    StructureCreate:
+      type: object
+      required: [structureVersion, effectiveFrom, lines]
+      properties:
+        structureVersion: { type: string, maxLength: 20 }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date }
+        legacyMdmBomId: { type: string, format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/StructureLineInput" }
+    StructureUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/StructureLineInput" }
+    StructureLineInput:
+      type: object
+      required: [sequence, componentProductId, quantity]
+      properties:
+        sequence: { type: integer, minimum: 1 }
+        componentProductId: { type: string, format: uuid }
+        componentRevisionId: { type: string, format: uuid }
+        quantity: { type: string, pattern: "^[0-9]+(\\.[0-9]{1,6})?$" }
+        scrapRate: { type: string, pattern: "^(0(\\.[0-9]{1,4})?|1(\\.0{1,4})?)$", default: "0" }
+        note: { type: string, maxLength: 500 }
+    WhereUsedResult:
+      type: object
+      required: [parentProductId, parentRevisionId, structureId, paths]
+      properties:
+        parentProductId: { type: string, format: uuid }
+        parentRevisionId: { type: string, format: uuid }
+        structureId: { type: string, format: uuid }
+        paths:
+          type: array
+          items:
+            type: array
+            items: { type: string, format: uuid }
+
+    EngineeringChange:
+      type: object
+      required: [id, changeNo, type, status, title, reason, priority, requestedBy, impacts, actions, version]
+      properties:
+        id: { type: string, format: uuid }
+        changeNo: { type: string, maxLength: 50 }
+        type: { $ref: "#/components/schemas/ChangeType" }
+        status: { $ref: "#/components/schemas/ChangeStatus" }
+        title: { type: string, maxLength: 200 }
+        reason: { type: string, maxLength: 2000 }
+        priority: { $ref: "#/components/schemas/ChangePriority" }
+        requestedBy: { type: string, maxLength: 100 }
+        approvedBy: { type: string, maxLength: 100 }
+        sourceSystem: { type: string, maxLength: 30 }
+        sourceRefType: { type: string, maxLength: 50 }
+        sourceRefId: { type: string, maxLength: 100 }
+        parentEcrId: { type: string, format: uuid }
+        impacts:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeImpact" }
+        actions:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeAction" }
+        version: { type: integer, minimum: 1 }
+    ChangeCreate:
+      type: object
+      required: [type, title, reason, priority]
+      properties:
+        type: { $ref: "#/components/schemas/ChangeType" }
+        title: { type: string, maxLength: 200 }
+        reason: { type: string, maxLength: 2000 }
+        priority: { $ref: "#/components/schemas/ChangePriority" }
+        sourceSystem: { type: string, maxLength: 30 }
+        sourceRefType: { type: string, maxLength: 50 }
+        sourceRefId: { type: string, maxLength: 100 }
+        parentEcrId: { type: string, format: uuid }
+    ChangeImpact:
+      type: object
+      required: [id, targetType, targetId, snapshot, impactType, disposition]
+      properties:
+        id: { type: string, format: uuid }
+        targetType: { type: string, enum: [PRODUCT, REVISION, STRUCTURE, DOCUMENT, EXTERNAL_REF] }
+        targetId: { type: string, maxLength: 100 }
+        snapshot: { type: object, additionalProperties: true }
+        impactType: { type: string, enum: [FORM, FIT, FUNCTION, COST, QUALITY, SUPPLY, MANUFACTURING, COMPLIANCE] }
+        disposition: { type: string, enum: [CHANGE_REQUIRED, REVIEW_REQUIRED, NO_IMPACT] }
+        comment: { type: string, maxLength: 2000 }
+    ImpactCreate:
+      type: object
+      required: [targetType, targetId, impactType, disposition]
+      properties:
+        targetType: { type: string, enum: [PRODUCT, REVISION, STRUCTURE, DOCUMENT, EXTERNAL_REF] }
+        targetId: { type: string, maxLength: 100 }
+        impactType: { type: string, enum: [FORM, FIT, FUNCTION, COST, QUALITY, SUPPLY, MANUFACTURING, COMPLIANCE] }
+        disposition: { type: string, enum: [CHANGE_REQUIRED, REVIEW_REQUIRED, NO_IMPACT] }
+        comment: { type: string, maxLength: 2000 }
+    ChangeAction:
+      type: object
+      required: [id, actionType, ownerId, status]
+      properties:
+        id: { type: string, format: uuid }
+        actionType: { type: string, enum: [CREATE_REVISION, UPDATE_EBOM, UPDATE_DOCUMENT, REQUEST_EXTERNAL_REVIEW] }
+        ownerId: { type: string, maxLength: 100 }
+        dueAt: { type: string, format: date-time }
+        status: { type: string, enum: [OPEN, IN_PROGRESS, COMPLETED, CANCELLED] }
+        resultRef: { type: string, maxLength: 200 }
+
+    ApprovalCommand:
+      type: object
+      required: [comment]
+      properties:
+        comment: { type: string, minLength: 1, maxLength: 2000 }
+    ReviewCommand:
+      type: object
+      required: [comment]
+      properties:
+        comment: { type: string, minLength: 1, maxLength: 2000 }
+    RejectionCommand:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+    ChangeCompletionCommand:
+      type: object
+      required: [comment, releaseRevisionIds]
+      properties:
+        comment: { type: string, minLength: 1, maxLength: 2000 }
+        releaseRevisionIds:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+        releaseStructureIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    EngineeringDocument:
+      type: object
+      required: [id, documentNo, revision, title, storageUri, checksum, status]
+      properties:
+        id: { type: string, format: uuid }
+        documentNo: { type: string, maxLength: 100 }
+        revision: { type: string, maxLength: 20 }
+        title: { type: string, maxLength: 200 }
+        storageUri: { type: string, format: uri, maxLength: 2000 }
+        checksum: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
+        mimeType: { type: string, maxLength: 100 }
+        status: { $ref: "#/components/schemas/DocumentStatus" }
+        productId: { type: string, format: uuid }
+        revisionId: { type: string, format: uuid }
+        sourceSystem: { type: string, maxLength: 30 }
+        sourceRefId: { type: string, maxLength: 100 }
+    DocumentCreate:
+      type: object
+      required: [documentNo, revision, title, storageUri, checksum]
+      properties:
+        documentNo: { type: string, maxLength: 100 }
+        revision: { type: string, maxLength: 20 }
+        title: { type: string, maxLength: 200 }
+        storageUri: { type: string, format: uri, maxLength: 2000 }
+        checksum: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
+        mimeType: { type: string, maxLength: 100 }
+        productId: { type: string, format: uuid }
+        revisionId: { type: string, format: uuid }
+        sourceSystem: { type: string, maxLength: 30 }
+        sourceRefId: { type: string, maxLength: 100 }

@@ -1,0 +1,64 @@
+# CHECKLIST (core)
+
+- [x] 사용자 확정 PLM·R&D 소유권 경계 반영
+- [x] G0 task-plan.md 작성
+- [x] AX-PLM 단계별 개발계획 초안 작성
+- [x] 코드 배치·MVP 범위·NPI Governance 사용자·Claude 승인
+- [x] PLM·MDM·R&D 현재·목표 소유권 표 작성
+- [x] 제품구조·Revision·설계변경 Aggregate 후보 정의
+- [x] MDM→PLM 원천 전환 계획 작성
+- [x] R&D NPI 요청·소비 API/Event 계약 후보 작성
+- [x] OpenAPI·Event·R&D 계약 정적 검증 통과
+- [x] E2E-PLM-001~010 시나리오 작성
+- [x] context.md의 미결 질문 해소 또는 후속 Gate 이월 승인
+- [x] Claude·프로젝트 책임자의 G0 승인
+- [x] G1 NestJS·Prisma 공통 골격 구현
+- [x] G1 인증·오류·멱등성·감사·Outbox·Health 구현
+- [x] G1 Prisma 검증·타입체크·테스트·빌드
+- [x] PLM Prisma Client 앱 전용 격리와 WMS 비간섭 타입체크
+- [x] G1 검증 증적과 Context Notes 갱신
+- [x] Evaluator 검수 pass
+- [x] G2-1 Product·Revision 계획과 완료조건 작성
+- [x] G2-1 역할 Mapping·Review 증적·Product 상태전이 승인
+- [x] Product·Revision Schema와 Migration 구현
+- [x] Product·Revision API와 회사 경계 구현
+- [x] Revision Review·Release·Supersede·감사·Outbox 구현
+- [x] G2-1 테스트·타입체크·빌드·비간섭 검증
+- [x] G2-1 Evaluator 검수 pass
+- [x] G2-2 EBOM 계획과 완료조건 작성
+- [x] G2-2 Lifecycle·Baseline·Component Revision·Where-used 결정 승인
+- [x] EBOM Schema와 Migration 구현
+- [x] EBOM 작성·검토·Release·Where-used API 구현
+- [x] 순환·중복 Sequence·유효기간·Released 불변식 구현
+- [x] BOM Shadow Event와 Revision Release 연계 구현
+- [x] G2-2 테스트·타입체크·빌드·비간섭 검증
+- [x] G2-2 코드·과잉구현 검수 pass
+
+## 2026-07-21 ADR-020 계약 정리
+
+- [x] PLM 발행 Event 타입을 중앙 등록된 `com.ax.plm.*` 3종으로 제한.
+- [x] PLM의 `com.ax.mdm.*` 직접 발행 호출과 로컬 중복 Payload를 제거.
+- [x] 계약 경계 테스트·타입체크·테스트·빌드로 회귀검증.
+- [x] MDM 내부 API Adapter의 승인 계약 공백과 후속 조건을 기록.
+
+## Wave 3 W3-2 PLM→MES 연계
+
+- [x] Platform Team 개발용 HTTP 전송 승인과 MES 수신 계약 확인.
+- [x] `productCode`·`revisionCode` 발행 Payload 계약 대조.
+- [x] PLM 기본 포트를 4040으로 이동.
+- [x] 개발 HTTP Transport와 대상 URL 설정 검증.
+- [x] Revision Released Event 성공 발행·실패 재시도 구현.
+- [x] 비대상 PLM Event pending 유지.
+- [x] Prisma·타입체크·테스트·빌드와 4040 런타임 검증.
+- [x] W3-2 증적과 Claude 합동 E2E 인계 기록.
+
+## Wave 3 W3-3 Claude 런타임 지원
+
+- [x] 네이티브 MES·PLM DB와 HTTP Runtime 정합 확인.
+- [x] `axedp`·`mes_db` 정본 마커 최초 설정.
+- [x] Claude 합동 E2E 1~7단계 PASS 22 확인.
+- [x] Step 8 `Idempotency-Key` 누락 HTTP 400 재현.
+- [x] Key 보완 후 dual-mode 직무분리 HTTP 403 재현.
+- [x] 테스트용 PLM 데이터 정리와 Claude 수정 요청 기록.
+- [ ] Claude 스크립트에 멱등 Key와 Engineer·Reviewer·Approver OIDC Token 반영.
+- [ ] 수정된 합동 E2E를 재실행해 FAIL 0·SKIP 0 확인.

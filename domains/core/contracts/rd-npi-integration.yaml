@@ -1,0 +1,110 @@
+# R&D NPI와 PLM Product Baseline 연계 후보 계약이다.
+contractVersion: 0.1.0-g0-proposal
+parties:
+  provider: AX-PLM
+  consumer: AX-R&D
+
+ownership:
+  plm:
+    - Product
+    - ItemRevision
+    - EBOM
+    - EngineeringChange
+    - ProductReleaseGate
+    - ProductBaseline
+  rd:
+    - Project
+    - NpiExecution
+    - TestPlan
+    - TestResult
+    - TechnicalDocumentContent
+    - Schedule
+
+interactions:
+  - id: RND-PLM-001
+    name: Released Product Baseline 조회
+    direction: R&D_TO_PLM
+    protocol: REST
+    operations:
+      - GET /api/v1/products/{id}
+      - GET /api/v1/products/{id}/revisions
+      - GET /api/v1/revisions/{id}/structures
+    rdStores:
+      - productId
+      - revisionId
+      - structureId
+      - baselineSnapshot
+    forbidden:
+      - PLM DB 직접 조회
+      - R&D가 Product·Revision·EBOM 원본 수정
+
+  - id: RND-PLM-002
+    name: NPI 설계변경 요청
+    direction: R&D_TO_PLM
+    protocol: REST
+    operation: POST /api/v1/engineering-changes
+    idempotencyKey: required
+    requestBinding:
+      type: ECR
+      sourceSystem: RND
+      sourceRefType: NPI_TASK
+      sourceRefId: R&D NPI Task ID
+      title: R&D 변경요청 제목
+      reason: 시험·검토에서 확인한 변경사유
+      priority: LOW|MEDIUM|HIGH|CRITICAL
+    responseBinding:
+      plmChangeId: EngineeringChange.id
+      changeNo: EngineeringChange.changeNo
+      status: EngineeringChange.status
+    forbidden:
+      - R&D Project·Test·Document 본문 복제
+      - PLM이 R&D 업무상태 변경
+
+  - id: RND-PLM-003
+    name: 변경 승인·완료 상태 소비
+    direction: PLM_TO_R&D
+    protocol: Event
+    events:
+      - com.ax.plm.engineering-change.approved.v1
+      - com.ax.plm.engineering-change.completed.v1
+      - com.ax.plm.revision.released.v1
+    correlation:
+      sourceSystem: RND
+      sourceRefType: NPI_TASK
+      sourceRefId: R&D NPI Task ID
+    consumerRule:
+      - Event ID·Business Key·Payload Hash로 멱등 처리한다.
+      - R&D는 NPI 실행 Projection만 갱신한다.
+      - PLM Product Baseline을 로컬에서 원본으로 수정하지 않는다.
+
+errorHandling:
+  problemDetails: RFC9457
+  retryableStatuses: [429, 502, 503, 504]
+  nonRetryableStatuses: [400, 401, 403, 404, 409, 422]
+  duplicateRequest:
+    sameKeySameBody: 기존 응답 재생
+    sameKeyDifferentBody: HTTP 409
+  eventDelivery:
+    mode: at-least-once
+    retry: required
+    dlq: required
+
+security:
+  authentication: OIDC Bearer JWT
+  serviceRole: plm:integration
+  companyBoundary: JWT company_code와 대상 Product company_code 일치
+  audit:
+    - actor
+    - roles
+    - companyCode
+    - sourceRefId
+    - action
+    - traceId
+    - occurredAt
+
+acceptanceCriteria:
+  - 동일 R&D NPI Task 요청 재전송에서 ECR이 중복 생성되지 않는다.
+  - R&D는 Released Product Baseline만 실행 기준으로 사용한다.
+  - PLM에는 R&D 과제·시험·문서 본문이 저장되지 않는다.
+  - PLM 변경상태 Event가 R&D 상관키로 정확히 귀속된다.
+  - 타 회사 Product와 NPI Task 연계를 차단한다.
