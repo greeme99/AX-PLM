@@ -62,3 +62,13 @@
 - [x] 테스트용 PLM 데이터 정리와 Claude 수정 요청 기록.
 - [ ] Claude 스크립트에 멱등 Key와 Engineer·Reviewer·Approver OIDC Token 반영.
 - [ ] 수정된 합동 E2E를 재실행해 FAIL 0·SKIP 0 확인.
+
+## 2026-07-25 W3-4 무우회 재관통
+
+- [x] Claude 개정 스크립트의 Idempotency-Key·3-token·무우회 조건 정적 확인.
+- [ ] Keycloak 4-actor 시드와 OIDC 토큰 발급 확인.
+- [x] PLM OIDC 기동과 MES 기동 확인.
+- [x] 수정 없는 제3자 재현 1회 실행.
+- [ ] SoD 403·업무 트리거 Outbox·MES 자동 반영 확인.
+- [x] 결과를 `AX-PLM/context-notes.md`에 P-B6 형식으로 기록.
+- [ ] Claude가 Keycloak 시드의 Direct Access Grant 실패를 해소한 뒤 재실행.

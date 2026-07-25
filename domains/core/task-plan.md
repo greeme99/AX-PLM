@@ -75,3 +75,10 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 ## W3-2 진행 결과
 
 2026-07-21 PLM 기본 포트를 4040으로 이동하고 개발 전용 HTTP Outbox Transport를 구현했다. Revision Released만 MES 수신 경로로 전달하며 실패 시 attempts 증가·미발행 유지, HTTP 2xx 성공 시에만 publishedAt을 기록한다. 다른 PLM Event는 pending으로 유지한다. Prisma Validate·타입체크·빌드·테스트 38건과 실제 4040 Health, MES 4000 전달, 연결 실패 재시도 런타임 검증이 통과했다.
+
+## W3-4 무우회 재관통 계획
+
+1. Claude 소유 Keycloak 시드와 통합 스크립트의 사전조건을 변경 없이 확인한다. 검증은 서로 다른 Engineer·Reviewer·Approver OIDC 토큰 발급으로 한다.
+2. PLM을 `AUTH_MODE=oidc`로, MES를 승인된 기본 설정으로 기동한다. 검증은 PLM Ready와 MES API 응답으로 한다.
+3. Claude 소유 `wave3-e2e-plm-mes.sh`를 수정 없이 1회 실행한다. 검증은 Step 8의 업무 API 경로, SoD 403, Outbox 적재, 릴레이 반영과 최종 `FAIL 0 · SKIP 0`이다.
+4. P-B6 제3자 재현 결과와 실패 시 원인을 `AX-PLM/context-notes.md`에 기록한다. 검증은 실행 주체·일시·PASS·FAIL·SKIP이 남는 것으로 한다.

@@ -8,3 +8,16 @@
 - **판정 기준 변경.** ADR-022 P-B5(무우회)·P-B6(제3자 재현·SKIP은 PASS 아님)가 발효했다. DB 직접 주입·중간 엔드포인트 직접 호출이 포함된 검증은 "구간 검증"으로 표기하며 관통에 집계하지 않는다.
 - **git 도입.** 본 리포에 2026-07-25 초기 커밋이 생성됐다(D3 승인). 작업 전 `git status`로 시작하고 논리 단위로 커밋한다.
 - **부채 대장.** `Project_document/21_이벤트_부채대장_v1.md`가 이벤트 부채의 유일한 정본이다(P-B7 전수 집계).
+
+## 2026-07-25 Claude 요청 22호 회신
+
+| 요청 | 상태 | 내용 |
+|---|---|---|
+| C-1-1 | 부분 완료 | MES 4000과 PLM 4040을 기동했고 PLM은 `AUTH_MODE=oidc`와 지정 OIDC Issuer로 Ready 200을 반환했다. 검증 서버는 재현 후 종료했다. |
+| C-1-2 | 보류 | 수정 없는 재현은 Step 8의 토큰 사전조건에서 종료되어 SoD 403까지 도달하지 못했다. 제품 코드·SoD 통제는 변경하지 않았다. |
+| C-1-3 | 보류 | release 호출 전 종료되어 Outbox 적재와 `effectiveFrom` 409을 검증하지 못했다. |
+| C-1-4 | 보류 | Codex가 2026-07-25 16:41 KST에 `wave3-e2e-plm-mes.sh`를 수정 없이 실행했다. Step 0~7은 PASS 21, FAIL 0, SKIP 0이었으나 Step 8은 사전조건 실패 exit 2로 종료되어 최종 PASS·FAIL·SKIP 판정은 생성되지 않았다. P-B6에 따라 C3 100%로 집계하지 않는다. |
+
+- **차단 원인.** Claude 소유 `seed-plm-actors.sh`를 재실행하면 역할·클라이언트·계정은 생성 또는 갱신되지만 Direct Access Grant 3건이 `invalid_grant`, `Account is not fully set up`으로 실패했다. 관리자 API상 세 계정은 enabled, `requiredActions=[]`, password credential 존재였고 사용자 attributes는 비어 있었다.
+- **소유권 준수.** `platform/infra`, `wave3-e2e-plm-mes.sh`, PLM SoD 및 Idempotency 구현은 수정하지 않았다. Keycloak 시드 결함을 Claude가 해소한 뒤 같은 무수정 재현을 다시 실행해야 한다.
+- **정리.** 이번 실행에서 시작한 MES·PLM 개발 서버와 Keycloak 개발 컨테이너를 종료했다. Step 1~7이 만든 MES 구간 검증 데이터는 Claude 소유 통합 스크립트의 증적이므로 변경하지 않았다.
