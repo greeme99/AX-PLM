@@ -105,6 +105,7 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 ## 2026-07-25 R-2 PLM 릴레이 2-대상 확장 계획
 
 1. 사용자 환경의 MDM `003_mdm_plm_delegation.sql` 적용과 `POST /api/v1/internal/plm/item-projection` 런타임을 확인한다. 검증은 schema·엔드포인트·OIDC 수신이 모두 확인되는 것으로 한다.
-2. PLM Outbox 릴레이에 MES와 MDM 위임을 별도 대상으로 추가한다. 검증은 MDM 호출이 릴리즈 트랜잭션 밖에서 발생하는 것으로 한다.
-3. 200·201 응답의 `mdmItemId`를 `Product.legacyMdmItemId`에 기록하고 4xx는 재시도 없이 실패 기록, 5xx·네트워크 오류는 기존 재시도 정책을 적용한다. 검증은 계약 23 §3.4·§4의 경우별 테스트로 한다.
-4. MDM 런타임과 실제 릴리즈 Outbox를 통한 V-1~V-8 관통을 검증한다. 검증은 Claude 소유 Step 10에 인계할 수 있는 증적이 남는 것으로 한다.
+2. PLM Outbox 서비스 계정의 Client Credentials·역할·회사 클레임 계약을 확정한다. 검증은 MDM 위임 API가 요구하는 Bearer 토큰을 비동기 릴레이가 사용자 토큰 저장 없이 얻을 수 있는 것으로 한다.
+3. PLM Outbox 릴레이에 MES와 MDM 위임을 별도 대상으로 추가한다. 검증은 MDM 호출이 릴리즈 트랜잭션 밖에서 발생하는 것으로 한다.
+4. 200·201 응답의 `mdmItemId`를 `Product.legacyMdmItemId`에 기록하고 4xx는 재시도 없이 실패 기록, 5xx·네트워크 오류는 기존 재시도 정책을 적용한다. 검증은 계약 23 §3.4·§4의 경우별 테스트로 한다.
+5. MDM 런타임과 실제 릴리즈 Outbox를 통한 V-1~V-8 관통을 검증한다. 검증은 Claude 소유 Step 10에 인계할 수 있는 증적이 남는 것으로 한다.

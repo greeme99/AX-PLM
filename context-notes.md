@@ -108,4 +108,17 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - **검증 항목(V-1~V-8).** Step 8 업무 릴리즈가 PLM 릴레이 → MDM 위임까지 닿았는지: 투영 반영 · source_system=PLM · source_ref_id=Product.id 보존 · source_revision 기록 · **역방향 상관(legacyMdmItemId)** · **발행자 단일(MDM만 com.ax.mdm.*, PLM Outbox엔 0건)** · mdm.items 직접 INSERT 0건.
 - **착수 순서.** ① 사용자가 `apps/mdm/db/migrations/003_mdm_plm_delegation.sql` 적용 + MDM 재기동 ② Codex R-2 배선(문서 23 §4·§2.3: MES+MDM 2-대상, `mdmItemId`→`legacyMdmItemId`, 4xx 재시도 금지, 릴리즈 트랜잭션 밖) ③ `CHECK_MDM_PROJECTION=1`로 검증 → `D-FAIL 0`이면 R-2 완료.
 
+## 2026-07-25 R-2 런타임 게이트 결과와 서비스 인증 계약 보류
+
+| 항목 | 결과 | 증적 |
+|---|---|---|
+| MDM DB 마이그레이션 | 완료 | 빈 `mdm` 스키마에 `001_mdm_init.sql`·`002_mdm_outbox.sql`·`003_mdm_plm_delegation.sql`을 한 트랜잭션으로 적용했다. `items.source_system`·`source_ref_id`·`source_revision`, `ux_items_source`, `idempotency_record`를 확인했다. |
+| Keycloak PLM 시드 | 완료 | v3 시드가 `OK 41 · FAIL 0`으로 종료했고 세 PLM 주체의 `sub`가 서로 다름을 확인했다. |
+| MDM 위임 엔드포인트 | 완료 | OIDC 기동한 4010에서 health는 200, 무인증 요청은 401, `plm:engineer` 토큰의 빈 본문은 400으로 확인했다. 이는 인증을 우회하지 않고 DTO 단계까지 도달했음을 뜻한다. |
+| PLM R-2 릴레이 구현 | 보류 | Outbox 비동기 작업에는 업무 사용자 Bearer 토큰이 없고, 승인 문서에도 PLM 서비스 계정의 client id·역할 매핑·Client Credentials 비밀 전달 방식이 확정돼 있지 않다. |
+
+- 문서 23 §3.1은 `Authorization: Bearer <token>`과 `plm:engineer` 이상 또는 PLM 서비스 계정을 필수로 정한다. MDM 컨트롤러도 같은 PLM 역할을 강제한다.
+- IAM 문서 08은 서비스 간 인증을 Client Credentials로 정하지만, 현재 `ax-plm-api` Keycloak 시드는 `serviceAccountsEnabled: false`다. Outbox에 요청 사용자 토큰을 저장하거나 정적 Bearer 토큰을 추가하면 보안·수명주기 계약을 임의로 만드는 결과가 된다.
+- R-2 구현 착수에는 다음 기준선 결정이 필요하다. PLM 릴레이용 Keycloak 서비스 클라이언트와 허용 역할, Client Credentials의 환경변수 계약과 비밀 주입 책임, 그리고 토큰의 `companyCode` 클레임 발급 방식이다. 결정 후 동일 Outbox event id를 `Idempotency-Key`로 유지해 5xx 재시도를 구현한다.
+
 **회신 요청 1건.** Step 10 V-5가 **`plm.products.legacy_mdm_item_id`** 컬럼을 읽는다. 실제 컬럼명이 다르면 회신해 달라 — Claude가 스크립트를 맞춘다. 도메인 스키마는 귀 팀 소유이므로 컬럼명 확정은 Codex 몫이다.
