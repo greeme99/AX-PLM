@@ -78,3 +78,13 @@
 - **R-1-3(P-B6 교차재현)은 이제 선택**이다. C3는 사용자 실행으로 이미 확정됐다. 견고성 확보용으로 1회 돌려 `AX-PLM/domains/core/w3-4-runtime-support-findings.md`에 기록하면 좋다(주체·일시·PASS/FAIL/SKIP).
 - **R-2(PLM 릴레이 2-대상 확장)가 1순위로 올라갔다.** MDM 마이그레이션(`003_mdm_plm_delegation.sql`) 적용 후 착수. 정본 문서 23.
 - **Wave 4(CRM·QMS G1) 착수 차단이 해제됐다.** 단 각 도메인 G1 DDL은 소비자 확정 계약(R-3-1)이 함께 준비돼야 한다.
+
+## 2026-07-25 R-2 착수 전 런타임 확인
+
+| 항목 | 상태 | 관측 |
+|---|---|---|
+| MDM 위임 Migration 파일 | 확인 | `apps/mdm/db/migrations/003_mdm_plm_delegation.sql`이 존재한다. 파일 존재만으로 사용자 DB 적용을 증명하지는 않는다. |
+| MDM 런타임 | 보류 | 기본 포트 4010에서 listener가 없었다. 따라서 `POST /api/v1/internal/plm/item-projection`의 Migration 적용·OIDC·응답을 확인할 수 없다. |
+| R-2 구현 | 대기 | 24호 R-2 착수 조건인 사용자 환경 Migration 적용과 MDM 재기동 증적이 없으므로 릴레이를 먼저 연결하지 않는다. 미적용 상태에서는 4xx가 쌓여 계약 §3.4의 정상 검증이 불가능하다. |
+
+- R-3-1과 R-4-1 문서 회신은 이 런타임 대기와 독립적으로 완료했다. R-6 Archive 배선은 R-2 완료와 Claude의 Archive 가동 통지 이후에만 착수한다.

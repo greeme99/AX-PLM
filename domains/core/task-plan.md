@@ -101,3 +101,10 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 1. Claude 소유 시드 v3와 OIDC 런타임의 사전조건을 변경 없이 확인한다. 검증은 세 actor의 서로 다른 `sub`와 PLM·MES Ready 응답으로 한다.
 2. Claude 소유 `wave3-e2e-plm-mes.sh`를 수정 없이 1회 실행한다. 검증은 Step 8 SoD 403·Release Outbox·MES 자동 반영과 최종 `PASS 35 · FAIL 0 · SKIP 0`으로 한다.
 3. 실행 주체·일시·판정을 `w3-4-runtime-support-findings.md`에 기록한다. 검증은 C3의 기존 확정 판정과 교차재현의 성격이 구분돼 있는 것으로 한다.
+
+## 2026-07-25 R-2 PLM 릴레이 2-대상 확장 계획
+
+1. 사용자 환경의 MDM `003_mdm_plm_delegation.sql` 적용과 `POST /api/v1/internal/plm/item-projection` 런타임을 확인한다. 검증은 schema·엔드포인트·OIDC 수신이 모두 확인되는 것으로 한다.
+2. PLM Outbox 릴레이에 MES와 MDM 위임을 별도 대상으로 추가한다. 검증은 MDM 호출이 릴리즈 트랜잭션 밖에서 발생하는 것으로 한다.
+3. 200·201 응답의 `mdmItemId`를 `Product.legacyMdmItemId`에 기록하고 4xx는 재시도 없이 실패 기록, 5xx·네트워크 오류는 기존 재시도 정책을 적용한다. 검증은 계약 23 §3.4·§4의 경우별 테스트로 한다.
+4. MDM 런타임과 실제 릴리즈 Outbox를 통한 V-1~V-8 관통을 검증한다. 검증은 Claude 소유 Step 10에 인계할 수 있는 증적이 남는 것으로 한다.

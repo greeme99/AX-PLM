@@ -94,3 +94,11 @@
 - [x] Claude 소유 통합 스크립트를 수정 없이 1회 실행.
 - [x] SoD 403·Release Outbox·MES 자동 반영·무우회 검사와 `PASS 35 · FAIL 0 · SKIP 0` 확인.
 - [x] 실행 주체·일시·판정을 `w3-4-runtime-support-findings.md`에 기록.
+
+## 2026-07-25 R-2 PLM 릴레이 2-대상 확장
+
+- [x] ADR-023과 MDM 전용 위임 API 계약 확인.
+- [ ] 사용자 환경의 MDM 003 마이그레이션 적용·기동·OIDC 엔드포인트 확인.
+- [ ] MES·MDM 2-대상 Outbox 릴레이 구현.
+- [ ] `legacyMdmItemId` 기록과 4xx 비재시도·5xx 재시도 테스트.
+- [ ] 실제 릴리즈 Outbox 기반 위임 검증 증적 인계.
