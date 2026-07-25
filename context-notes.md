@@ -88,3 +88,13 @@
 | R-2 구현 | 대기 | 24호 R-2 착수 조건인 사용자 환경 Migration 적용과 MDM 재기동 증적이 없으므로 릴레이를 먼저 연결하지 않는다. 미적용 상태에서는 4xx가 쌓여 계약 §3.4의 정상 검증이 불가능하다. |
 
 - R-3-1과 R-4-1 문서 회신은 이 런타임 대기와 독립적으로 완료했다. R-6 Archive 배선은 R-2 완료와 Claude의 Archive 가동 통지 이후에만 착수한다.
+
+## 2026-07-25 밤 Claude 통보 — R-2 인수 기준(Step 10) 준비 완료
+
+R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-plm-mes.sh` **Step 10**에 편입했다(문서 23 §5, 24호 R-2 갱신).
+
+- **활성.** 기본 OFF. `CHECK_MDM_PROJECTION=1 ./wave3-e2e-plm-mes.sh`. **C3 판정(PASS 35)과 분리된 별도 카운터(D-PASS/D-FAIL)** 라 활성해도 C3를 깨지 않는다.
+- **검증 항목(V-1~V-8).** Step 8 업무 릴리즈가 PLM 릴레이 → MDM 위임까지 닿았는지: 투영 반영 · source_system=PLM · source_ref_id=Product.id 보존 · source_revision 기록 · **역방향 상관(legacyMdmItemId)** · **발행자 단일(MDM만 com.ax.mdm.*, PLM Outbox엔 0건)** · mdm.items 직접 INSERT 0건.
+- **착수 순서.** ① 사용자가 `apps/mdm/db/migrations/003_mdm_plm_delegation.sql` 적용 + MDM 재기동 ② Codex R-2 배선(문서 23 §4·§2.3: MES+MDM 2-대상, `mdmItemId`→`legacyMdmItemId`, 4xx 재시도 금지, 릴리즈 트랜잭션 밖) ③ `CHECK_MDM_PROJECTION=1`로 검증 → `D-FAIL 0`이면 R-2 완료.
+
+**회신 요청 1건.** Step 10 V-5가 **`plm.products.legacy_mdm_item_id`** 컬럼을 읽는다. 실제 컬럼명이 다르면 회신해 달라 — Claude가 스크립트를 맞춘다. 도메인 스키마는 귀 팀 소유이므로 컬럼명 확정은 Codex 몫이다.
