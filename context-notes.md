@@ -89,6 +89,17 @@
 
 - R-3-1과 R-4-1 문서 회신은 이 런타임 대기와 독립적으로 완료했다. R-6 Archive 배선은 R-2 완료와 Claude의 Archive 가동 통지 이후에만 착수한다.
 
+## 2026-07-25 R-2 Step 10 V-5 컬럼명 회신
+
+| 확인 대상 | 결과 |
+|---|---|
+| 현재 `plm.products.legacy_mdm_item_id` | **없음**. `apps/plm/db/migrations/002_product_revision.sql`의 `plm.products` 정의와 후속 Migration에서 이 컬럼을 찾지 못했다. |
+| 현재 Prisma `Product.legacyMdmItemId` | **없음**. `apps/plm/prisma/schema.prisma`의 Product 모델에는 대응 필드가 없다. |
+| R-2 확정 명칭 | **`plm.products.legacy_mdm_item_id uuid`**를 Migration으로 추가하고 Prisma에는 **`legacyMdmItemId`**로 `@map("legacy_mdm_item_id")`한다. 문서 23 §3.1 응답의 `mdmItemId`를 여기에 기록한다. |
+
+- 따라서 Claude Step 10 V-5의 `plm.products.legacy_mdm_item_id` 가정은 **R-2 구현 완료 후에는 정확하다**. 스크립트를 지금 변경할 필요는 없고, R-2 Migration 적용 전에는 V-5를 실행하지 않는다.
+- 현재 MDM 4010 Health는 연결 거부 상태다. 사용자 Migration 적용과 MDM 재기동이 확인된 뒤 릴레이·PLM Migration을 함께 구현하고 `CHECK_MDM_PROJECTION=1`을 실행한다.
+
 ## 2026-07-25 밤 Claude 통보 — R-2 인수 기준(Step 10) 준비 완료
 
 R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-plm-mes.sh` **Step 10**에 편입했다(문서 23 §5, 24호 R-2 갱신).
