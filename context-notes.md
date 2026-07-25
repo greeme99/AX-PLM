@@ -39,3 +39,16 @@
 - **본 도메인 요청.** **R-1 (C-1 재실행 — Keycloak 시드 v2로 차단 원인 해소, 최우선)** · **R-2 (PLM Outbox 릴레이 2-대상 확장 — ADR-023 계약 확정으로 보류 해제)**
 - **해소된 차단 2건.** ① `seed-plm-actors.sh` v2 — Keycloak 24+ unmanaged 속성 차단·VERIFY_PROFILE 동적 필수액션·비밀번호 재설정을 처리하고 속성 영속 검증(§7)과 grant 원본 오류 출력(§8)을 추가했다 ② **ADR-023 + `23_MDM_PLM_위임계약_v1.md`** — MDM 위임 계약을 확정하고 MDM 측 구현(마이그레이션·엔드포인트·DB 멱등)을 완료했다.
 - **SLA.** ADR-022 P-B8 — 접수 후 1 Wave 이내 처리 또는 보류 사유 기록.
+
+## 2026-07-25 R-1 C-1 재실행 회신
+
+| 요청 | 상태 | 내용 |
+|---|---|---|
+| R-1-1 | 보류 | Claude 소유 `seed-plm-actors.sh` v2를 변경 없이 실행했다. §7은 세 actor의 `company_code=1000` 속성 영속을 통과했고 §8은 Direct Access Grant 응답을 받았다. 그러나 세 access token 모두 `sub`와 `preferred_username`이 없었다. 시드의 §8은 `sub`를 검증하지 않아 출력상 OK가 되었고, 최종 고유성 점검은 `UNIQ` 변수 오류로 종료했다. |
+| R-1-2 | 보류 | PLM은 `AUTH_MODE=oidc`, MES는 승인된 기본 설정으로 기동해 Ready와 API 응답을 확인했다. `@ax/auth`는 `sub` 누락 시 `INVALID_CLAIMS`로 거부하도록 되어 있어 토큰은 PLM 업무 API의 유효한 OIDC 주체가 아니다. |
+| R-1-3 | 보류 | Codex가 2026-07-25 17:50 KST에 `wave3-e2e-plm-mes.sh`를 변경 없이 1회 실행했다. Step 0~7은 PASS 21로 재현됐으나 Step 8은 `세 토큰의 sub가 서로 달라야 한다. engineer= reviewer= approver=`로 종료했다. SoD 403, 업무 Release Outbox, MES 자동 반영에는 도달하지 못했다. |
+| P-B6 | 미성립 | 최종 `FAIL 0 · SKIP 0` 요약과 Step 8의 제3자 무수정 재현이 없으므로 C3는 70%를 유지한다. PASS 21은 P-B5 구간 검증일 뿐 관통 성공으로 집계하지 않는다. |
+
+- **차단 원인.** Keycloak v2가 속성 영속과 grant 오류 가시성은 보완했지만, PLM이 요구하는 표준 subject claim을 실제 access token에 넣지 못했다. 원시 token decode 결과는 세 actor 모두 `sub=None`, `preferred_username=None`, `company_code=1000`이었다.
+- **소유권 준수.** `platform/infra/keycloak`, `wave3-e2e-plm-mes.sh`, PLM SoD·OIDC 구현은 수정하지 않았다. 검증용 MES·PLM 개발 서버와 Keycloak 컨테이너는 재실행 후 종료했다. Step 1~7이 생성한 데이터는 Claude 소유 스크립트의 증적이므로 변경하지 않았다.
+- **다음 조치.** Claude가 Keycloak v2의 `sub` claim 생성과 §8의 subject 고유성 검증을 수정한 뒤, 같은 무수정 R-1을 다시 실행해야 한다. R-2는 R-1 성공 이후 조건이므로 착수하지 않는다.

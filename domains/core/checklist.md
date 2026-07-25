@@ -78,3 +78,12 @@
 - [x] PLM 앱의 `com.ax.mdm.*` 직접 발행 코드가 제거된 것을 확인.
 - [x] QMS Claim 이벤트 정정이 현재 계약과 코드에 반영된 것을 확인.
 - [x] MDM 내부 API 위임 계약 부재를 보류 사유로 기록.
+
+## 2026-07-25 R-1 C-1 재실행
+
+- [x] Keycloak 시드 v2의 속성 영속과 Direct Access Grant 응답 검증.
+- [x] 세 actor access token의 `sub` 누락을 확인하고 §8 검증 누락 기록.
+- [x] PLM OIDC와 MES 기동 확인.
+- [x] 수정 없는 제3자 재현 1회 실행.
+- [ ] SoD 403·Outbox 적재·MES 자동 반영 확인.
+- [x] 결과를 `AX-PLM/context-notes.md`에 P-B6 형식으로 기록.

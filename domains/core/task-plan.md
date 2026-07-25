@@ -88,3 +88,10 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 1. PLM 앱이 `com.ax.mdm.*`를 직접 발행하지 않는지 확인한다. 검증은 발행 코드 검색과 PLM Event Allowlist 대조로 한다.
 2. MDM 내부 API 위임의 승인 계약과 UUID·멱등·재처리 지원 여부를 확인한다. 검증은 승인 계약 또는 구현이 없으면 보류 사유를 기록하는 것으로 한다.
 3. QMS Claim 이벤트 정정이 계약과 코드에 반영됐는지 확인한다. 검증은 `com.ax.crm.claim.registered.v1`가 현재 QMS 계약과 코드에 없는 것으로 한다.
+
+## 2026-07-25 R-1 C-1 재실행 계획
+
+1. Claude 소유 Keycloak 시드 v2를 변경 없이 실행한다. 검증은 속성 영속, 세 actor Direct Access Grant, 그리고 서로 다른 비어 있지 않은 `sub`가 모두 확인되는 것으로 한다.
+2. PLM을 OIDC 모드로, MES를 승인된 기본 설정으로 기동한다. 검증은 PLM Ready와 MES API 응답으로 한다.
+3. Claude 소유 `wave3-e2e-plm-mes.sh`를 수정 없이 1회 실행한다. 검증은 SoD 403, 업무 릴리즈 Outbox, MES 자동 반영과 최종 `FAIL 0 · SKIP 0`이다.
+4. P-B6 재현 결과를 `AX-PLM/context-notes.md`에 기록한다. 검증은 실행 주체·일시·PASS·FAIL·SKIP이 남는 것으로 한다.
