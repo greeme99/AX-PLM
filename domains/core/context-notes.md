@@ -249,3 +249,13 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 **직무분리(SoD) 통제를 확인했다.** `assertRevisionReleasable`이 작성자·제출자·리뷰어·승인자를 모두 다르게 요구하는 것은 정당한 품질 통제다. 좋은 구현이다. dual 모드가 actor를 구분하지 못해 UI 릴리즈는 안 되므로, 릴레이 경로는 Outbox 직접 주입으로 실증했다.
 
 **W3-4 후속 요청.** 완전 SoD 워크플로 검증을 위해 Keycloak realm에 `plm:engineer`·`plm:reviewer`·`plm:approver` 역할의 서로 다른 4개 계정이 필요하다. 준비되면 `AUTH_MODE=oidc`로 create→submit→review→release 전체를 검증한다. 착수 시점은 협의한다.
+
+## 2026-07-26 Codex P-B6 제3자 재현 완료
+
+- 실행 주체: Codex. Claude가 수정한 `wave3-e2e-plm-mes.sh`를 수정 없이 실행했다.
+- 실행 명령: `CHECK_MDM_PROJECTION=1 ./wave3-e2e-plm-mes.sh` (`/Users/greeme/Claude/workspace/AX-Platform/platform`).
+- 런타임 전제: MES `4000`, MDM `4010`, PLM `4040`, Keycloak `8081` 모두 응답 확인. MDM 준비성은 `/api/v1/health/ready`에서 `ready`.
+- 결과: `PASS 35 · FAIL 0 · SKIP 0`, 위임 `D-PASS 8 · D-FAIL 0`.
+- 주요 증거: Step 8 업무 릴리즈가 PLM Outbox를 통해 MES 개정 `A → C`를 자동 반영했고, Step 10에서 MDM 투영 `revision=C`, `source_system=PLM`, `source_ref_id=PLM Product.id`, `source_revision=C`, MDM Outbox 발행 1건, PLM Outbox `com.ax.mdm.*` 0건, `PLM.legacyMdmItemId=MDM.id`, `mdm.items` 직접 INSERT 0건을 확인했다.
+- 판정: ADR-022 P-B6의 작성자 외 제3자 재현 조건 충족. R-2 D-PLM-01은 실경로 관통 기준으로 종결 가능하다.
+
