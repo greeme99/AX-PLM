@@ -149,3 +149,9 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - `ARCHIVE_URL`이 있는 경우 기존 `svc-plm-relay` Client Credentials로 `POST /api/v1/internal/events/archive`에 CloudEvent 봉투 원문을 전달한다. 수집 가드는 인증만 요구하므로 서비스계정 역할을 확대하지 않았다.
 - 아카이브 성공만 `archived_at`을 갱신한다. 수집 실패는 로그만 남기고 `published_at`·`attempts`·MDM/MES 대상 상태를 바꾸지 않는다. 운영에서는 `ARCHIVE_URL` 미설정 기동을 차단한다.
 - 정적 검증은 `npm test` 43 pass와 DB URL을 주입한 `prisma validate`로 통과했다. 런타임 인수는 문서 26 A-1~A-7 smoke로 남겼다.
+
+## 2026-07-26 R-6 런타임 준비 확인
+
+- 정본 `axedp`에 PLM `005_event_archive.sql`을 적용했고 `plm.outbox.archived_at` 존재를 확인했다.
+- 현재 확인 시점에는 Archive 4050과 Keycloak 8081이 모두 연결 거부였다. 따라서 인증된 무우회 Archive smoke는 시작하지 않았고, 직접 Archive 입력이나 Outbox 직접 INSERT도 수행하지 않았다(P-B5).
+- Archive와 Keycloak을 표준 `wave-archive-run.sh`·Keycloak 기동 절차로 복구한 뒤 Claude 소유 A-1~A-7 smoke를 수정 없이 실행해야 한다.
