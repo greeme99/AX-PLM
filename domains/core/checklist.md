@@ -110,4 +110,5 @@
 - [x] PLM Outbox `archived_at` Migration·Prisma 모델 반영.
 - [x] `ARCHIVE_URL`과 서비스계정 인증을 이용한 독립 아카이브 배치 구현.
 - [x] 아카이브 5xx가 업무 전달 상태·`attempts`를 바꾸지 않는 테스트.
-- [ ] Claude Archive smoke A-1~A-7 인수 증적 인계.
+- [x] 무우회 런타임 A-1·A-3·A-4·A-6·A-7 증적 인계.
+- [ ] Claude Archive smoke A-2(중복)·A-5(미등록 타입) 인수 증적 인계.

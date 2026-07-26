@@ -155,3 +155,12 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - 정본 `axedp`에 PLM `005_event_archive.sql`을 적용했고 `plm.outbox.archived_at` 존재를 확인했다.
 - 현재 확인 시점에는 Archive 4050과 Keycloak 8081이 모두 연결 거부였다. 따라서 인증된 무우회 Archive smoke는 시작하지 않았고, 직접 Archive 입력이나 Outbox 직접 INSERT도 수행하지 않았다(P-B5).
 - Archive와 Keycloak을 표준 `wave-archive-run.sh`·Keycloak 기동 절차로 복구한 뒤 Claude 소유 A-1~A-7 smoke를 수정 없이 실행해야 한다.
+
+## 2026-07-26 R-6 런타임 인수 부분 완료
+
+- PLM을 `ARCHIVE_URL`과 기존 `svc-plm-relay` 서비스계정 환경으로 재기동했다. 재기동 직후 기존 PLM Outbox 17건의 `archivePending`이 0으로 수렴했다.
+- **A-1·A-7.** 수정 없는 `CHECK_MDM_PROJECTION=1 ./wave3-e2e-plm-mes.sh` 업무 시작점에서 릴리즈 이벤트 `019f9ea8-0fe0-71df-a787-7a80a30be86d`가 생성됐다. 결과는 `PASS 35 · FAIL 0 · SKIP 0`, 위임 `D-PASS 13 · D-FAIL 0`이었다. 읽기 검증에서 Archive 원문 type과 봉투 type이 일치했고, PLM Outbox는 `published_at=true`·`archived_at=true`·`attempts=0`이었다.
+- **A-3.** Archive 4050만 일시 중지한 뒤 같은 무우회 시작점으로 릴리즈 이벤트 `019f9ea8-efd7-770d-b7b5-7719f8517ef4`를 생성했다. 업무 관통은 다시 `PASS 35 · FAIL 0 · SKIP 0`, 위임 `D-PASS 13 · D-FAIL 0`이었고, 해당 Outbox는 `published_at=true`·`archived_at=null`·`attempts=0`, Archive 행은 0건이었다.
+- **A-4.** 표준 `wave-archive-run.sh`로 Archive를 복구하자 같은 이벤트가 자동 보관돼 `archived_at=true`, Archive 행 1건으로 수렴했다. 업무 전달 상태·attempts는 변하지 않았다.
+- **A-6.** 문서 21은 Archive를 업무 소비자가 아니라고 명시하고 소비자 칸에 `archive`를 적지 않는다. 이번 검증도 이를 소비 실적이나 부채 해소로 집계하지 않았다.
+- **잔여.** Claude 소유 `wave-archive-smoke.sh`가 현재 워크스페이스에 없어 A-2(중복 수집)·A-5(미등록 타입 수용)는 아직 그 하네스로 실행하지 못했다. R-6 코드 배선과 A-1·A-3·A-4·A-6·A-7 증적은 인계 가능하다.
