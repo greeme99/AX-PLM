@@ -136,3 +136,16 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - Keycloak actor 시드는 `OK 41 · FAIL 0`, `svc-plm-relay` 시드는 `OK 17 · FAIL 0`이었다. 후자는 MDM 위임 경로가 400까지 도달해 가드·전용 역할 인가가 통과했음을 확인했다.
 - PLM은 OIDC와 서비스계정 환경으로, MDM은 4010에서 기동한 상태로 Step 10을 실행했다. 첫 시도는 MES 4000 미기동으로 중단됐고, 표준 MES 기동 뒤 재실행은 Step 1의 `POST /api/work-orders`가 HTTP 500을 반환해 중단됐다.
 - 따라서 D-PLM-01은 **실관통 미판정**이다. 이 500은 Step 8 이전의 MES 작업지시 생성에서 발생했고 R-2 릴레이·MDM 투영을 호출하지 않았다. MES 워크트리에 기존 사용자 변경이 있어 Codex는 수정하지 않았다. MES 런타임 원인 해소 후 스크립트를 수정 없이 다시 실행한다.
+
+## 2026-07-26 R-6 Event Archive 배선 착수
+
+- 문서 24 §5-1.5가 R-2 종결과 Archive 4050 기동을 근거로 R-6 착수를 개방했다. 구현 대상은 PLM 소유 `apps/plm` Outbox와 릴레이뿐이다.
+- P-B9에 따라 Archive는 업무 소비자가 아니다. `published_at`·업무 재시도 `attempts`·이벤트 부채대장 소비자 판정에 Archive 상태를 연결하지 않는다.
+- `archived_at`만 Archive 수집 성공 시 갱신한다. 실패는 이 컬럼을 null로 남겨 독립 재시도하고 MES·MDM 전달이나 릴리즈 트랜잭션을 막지 않는다.
+
+## 2026-07-26 R-6 정적 구현 완료
+
+- `005_event_archive.sql`과 Prisma `Outbox.archivedAt`을 추가했다. 아카이브 배치는 모든 PLM Outbox 이벤트를 대상으로 하므로 업무 소비자가 없는 이벤트도 원문 보관 대상이 된다. 이는 P-B9상 업무 소비자를 추가하지 않는다.
+- `ARCHIVE_URL`이 있는 경우 기존 `svc-plm-relay` Client Credentials로 `POST /api/v1/internal/events/archive`에 CloudEvent 봉투 원문을 전달한다. 수집 가드는 인증만 요구하므로 서비스계정 역할을 확대하지 않았다.
+- 아카이브 성공만 `archived_at`을 갱신한다. 수집 실패는 로그만 남기고 `published_at`·`attempts`·MDM/MES 대상 상태를 바꾸지 않는다. 운영에서는 `ARCHIVE_URL` 미설정 기동을 차단한다.
+- 정적 검증은 `npm test` 43 pass와 DB URL을 주입한 `prisma validate`로 통과했다. 런타임 인수는 문서 26 A-1~A-7 smoke로 남겼다.

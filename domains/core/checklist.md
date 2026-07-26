@@ -103,3 +103,11 @@
 - [x] MES·MDM 2-대상 Outbox 릴레이 구현.
 - [x] `plm.products.legacy_mdm_item_id` Migration·Prisma `legacyMdmItemId` 기록과 4xx 비재시도·5xx 재시도 테스트.
 - [ ] 실제 릴리즈 Outbox 기반 위임 검증 증적 인계.
+
+## 2026-07-26 R-6 Event Archive 배선
+
+- [x] 문서 26·24의 Archive API·P-B9·개방 조건 확인.
+- [x] PLM Outbox `archived_at` Migration·Prisma 모델 반영.
+- [x] `ARCHIVE_URL`과 서비스계정 인증을 이용한 독립 아카이브 배치 구현.
+- [x] 아카이브 5xx가 업무 전달 상태·`attempts`를 바꾸지 않는 테스트.
+- [ ] Claude Archive smoke A-1~A-7 인수 증적 인계.

@@ -109,3 +109,10 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 3. PLM Outbox 릴레이에 MES와 MDM 위임을 별도 대상으로 추가한다. 검증은 MDM 호출이 릴리즈 트랜잭션 밖에서 발생하는 것으로 한다.
 4. 200·201 응답의 `mdmItemId`를 `Product.legacyMdmItemId`에 기록하고 4xx는 재시도 없이 실패 기록, 5xx·네트워크 오류는 기존 재시도 정책을 적용한다. 검증은 계약 23 §3.4·§4의 경우별 테스트로 한다.
 5. MDM 런타임과 실제 릴리즈 Outbox를 통한 V-1~V-8 관통을 검증한다. 검증은 Claude 소유 Step 10에 인계할 수 있는 증적이 남는 것으로 한다.
+
+## 2026-07-26 R-6 Event Archive 배선 계획
+
+1. 문서 26·24의 R-6 개방 조건과 Archive 수집 API를 대조한다. 검증은 `ARCHIVE_URL`·인증·원문 봉투 계약이 일치하는 것으로 한다.
+2. PLM Outbox에 `archived_at`을 별도 추가하고 모든 Outbox 이벤트를 아카이브에 전달한다. 검증은 `published_at`·`attempts`와 독립된 상태 갱신으로 한다.
+3. 아카이브 실패가 MES·MDM 업무 전달, 릴리즈 트랜잭션, 부채대장 소비자 판정을 바꾸지 않음을 테스트한다. 검증은 5xx에서 `archived_at`만 null로 남고 업무 전달 상태가 보존되는 것으로 한다.
+4. Claude 소유 `wave-archive-smoke.sh` 인수 기준 A-1~A-7에 필요한 런타임 증적을 인계한다. 검증은 P-B5 무우회 시작점과 P-B9 비소비 판정이 기록되는 것으로 한다.
