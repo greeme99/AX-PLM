@@ -116,3 +116,11 @@ G1 구현은 G0 경계·Aggregate·이관·계약 승인 후에만 착수한다.
 2. PLM Outbox에 `archived_at`을 별도 추가하고 모든 Outbox 이벤트를 아카이브에 전달한다. 검증은 `published_at`·`attempts`와 독립된 상태 갱신으로 한다.
 3. 아카이브 실패가 MES·MDM 업무 전달, 릴리즈 트랜잭션, 부채대장 소비자 판정을 바꾸지 않음을 테스트한다. 검증은 5xx에서 `archived_at`만 null로 남고 업무 전달 상태가 보존되는 것으로 한다.
 4. Claude 소유 `wave-archive-smoke.sh` 인수 기준 A-1~A-7에 필요한 런타임 증적을 인계한다. 검증은 P-B5 무우회 시작점과 P-B9 비소비 판정이 기록되는 것으로 한다.
+
+## 2026-07-29 PLM Web Workbench 계획
+
+1. `apps/plm-web`에 PLM API 4040을 사용하는 제품·Revision 업무 Workbench를 신설한다. 새 도메인 계약이나 백엔드 API는 만들지 않는다.
+2. API 직접 노출과 CORS 변경을 피하기 위해 Next.js 동일 출처 프록시를 둔다. Bearer 토큰은 브라우저 `sessionStorage`에만 보관하고 서버·저장소에 비밀을 두지 않는다.
+3. 제품 조회·생성, Revision 조회·생성·상태 전이를 제공한다. 쓰기 요청에는 `Idempotency-Key`를 부여한다.
+4. PP/MRP와 동일한 Next 16.2.10·React 19.2.4·Tailwind 4를 앱 의존성에 고정한다. 중앙 패키지 버전 고정이 부재한 현재 기준의 최소 편차 선택이다.
+5. TypeScript 검사와 프로덕션 빌드를 통과시키고, PLM API가 기동된 로컬 환경에서 Web 서버 응답을 확인한다.

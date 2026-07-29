@@ -259,3 +259,13 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - 주요 증거: Step 8 업무 릴리즈가 PLM Outbox를 통해 MES 개정 `A → C`를 자동 반영했고, Step 10에서 MDM 투영 `revision=C`, `source_system=PLM`, `source_ref_id=PLM Product.id`, `source_revision=C`, MDM Outbox 발행 1건, PLM Outbox `com.ax.mdm.*` 0건, `PLM.legacyMdmItemId=MDM.id`, `mdm.items` 직접 INSERT 0건을 확인했다.
 - 판정: ADR-022 P-B6의 작성자 외 제3자 재현 조건 충족. R-2 D-PLM-01은 실경로 관통 기준으로 종결 가능하다.
 
+## 2026-07-29 PLM Web Workbench 착수
+
+- 사용자 승인으로 PLM Web을 별도 작업으로 착수한다.
+- 범위는 기존 PLM API의 제품·Revision 업무 Workbench다. EBOM과 새 API 계약은 이번 범위에 포함하지 않는다.
+- PLM API가 CORS를 열지 않으므로 Next.js 서버 측 동일 출처 프록시를 둔다. 프록시는 고정된 PLM API 4040만 전달하며 범용 프록시가 아니다.
+- 개발용 Bearer 토큰은 브라우저 `sessionStorage`에만 두며, Keycloak 비밀·암호·토큰을 코드나 환경 예시에 기록하지 않는다.
+- 플랫폼 중앙 버전 고정이 없는 상태라 기존 PP/MRP 앱과 동일한 Next 16.2.10·React 19.2.4·Tailwind 4를 선택한다.
+- 구현: `apps/plm-web`에 제품·Revision Workbench와 `/api/plm/[...path]` 고정 업스트림 프록시를 추가했다. 프록시는 Authorization·Idempotency-Key·If-Match-Version만 전달한다.
+- 검증: `pnpm --filter @ax/plm-web typecheck`, `pnpm --filter @ax/plm-web build`가 통과했다. `http://127.0.0.1:3001/`과 `/api/plm/health`는 200, 토큰 없는 `/api/plm/products?size=1`은 401이다.
+- 런타임: 최종 프로덕션 빌드를 포트 3001에서 기동했다. PLM API 4040의 인증·CORS 설정은 변경하지 않았다.
