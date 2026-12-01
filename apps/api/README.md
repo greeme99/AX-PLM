@@ -16,8 +16,8 @@ FastAPI와 SQLAlchemy로 구현한 AX-PLM 코어 수직 슬라이스입니다. �
 
 ```powershell
 axplm-migrate `
-  --parts ..\..\docs\templates\migration-parts.csv `
-  --bom ..\..\docs\templates\migration-bom.csv `
+  --parts ..\..\docs/templates\migration-parts.csv `
+  --bom ..\..\docs/templates\migration-bom.csv `
   --actor migration.operator `
   --report migration-report.json `
   --dry-run

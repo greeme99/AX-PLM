@@ -1,0 +1,229 @@
+name: axplm
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: axplm
+      POSTGRES_USER: axplm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U axplm -d axplm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-axplm}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-now}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  clamav:
+    image: clamav/clamav:1.4
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping=1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    networks: [backend]
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8222/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  opensearch:
+    build:
+      context: ./opensearch
+    environment:
+      discovery.type: single-node
+      plugins.security.disabled: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-change-me}
+    volumes:
+      - ./keycloak/axplm-realm.json:/opt/keycloak/data/import/axplm-realm.json:ro
+    ports:
+      - "127.0.0.1:${AXPLM_KEYCLOAK_HOST_PORT:-8081}:8080"
+    networks: [backend]
+
+  db-migrate:
+    build:
+      context: ../apps/api
+    command: ["python", "-m", "axplm.db_migrate", "--directory", "/app/migrations"]
+    environment:
+      AXPLM_DATABASE_URL: postgresql+psycopg://axplm:${POSTGRES_PASSWORD:-change-me}@postgres:5432/axplm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [backend]
+
+  api:
+    build:
+      context: ../apps/api
+    environment:
+      AXPLM_ENVIRONMENT: development
+      AXPLM_DATABASE_URL: postgresql+psycopg://axplm:${POSTGRES_PASSWORD:-change-me}@postgres:5432/axplm
+      AXPLM_AUTH_MODE: development
+      AXPLM_AUTO_CREATE_SCHEMA: "false"
+      AXPLM_KEYCLOAK_ISSUER: http://keycloak:8080/realms/axplm
+      AXPLM_KEYCLOAK_AUDIENCE: axplm-api
+      AXPLM_AI_ENABLED: "false"
+      AXPLM_SEARCH_ENABLED: "true"
+      AXPLM_OPENSEARCH_URL: http://opensearch:9200
+      AXPLM_OPENSEARCH_INDEX: axplm-records-v1
+      AXPLM_MINIO_ENDPOINT: minio:9000
+      AXPLM_MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-axplm}
+      AXPLM_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-now}
+      AXPLM_MINIO_BUCKET: axplm-files
+      AXPLM_MINIO_SECURE: "false"
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AXPLM_API_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://localhost:8000/health', timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks: [frontend, backend]
+
+  outbox-worker:
+    build:
+      context: ../apps/api
+    command: ["python", "-m", "axplm.outbox"]
+    environment:
+      AXPLM_ENVIRONMENT: development
+      AXPLM_DATABASE_URL: postgresql+psycopg://axplm:${POSTGRES_PASSWORD:-change-me}@postgres:5432/axplm
+      AXPLM_AUTO_CREATE_SCHEMA: "false"
+      AXPLM_NATS_URL: nats://nats:4222
+    depends_on:
+      api:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks: [backend]
+
+  search-indexer:
+    build:
+      context: ../apps/api
+    command: ["python", "-m", "axplm.search_indexer"]
+    environment:
+      AXPLM_ENVIRONMENT: development
+      AXPLM_DATABASE_URL: postgresql+psycopg://axplm:${POSTGRES_PASSWORD:-change-me}@postgres:5432/axplm
+      AXPLM_AUTO_CREATE_SCHEMA: "false"
+      AXPLM_NATS_URL: nats://nats:4222
+      AXPLM_SEARCH_ENABLED: "true"
+      AXPLM_OPENSEARCH_URL: http://opensearch:9200
+      AXPLM_OPENSEARCH_INDEX: axplm-records-v1
+    depends_on:
+      api:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    networks: [backend]
+
+  file-scanner:
+    build:
+      context: ../apps/api
+    command: ["python", "-m", "axplm.file_scanner"]
+    environment:
+      AXPLM_ENVIRONMENT: development
+      AXPLM_DATABASE_URL: postgresql+psycopg://axplm:${POSTGRES_PASSWORD:-change-me}@postgres:5432/axplm
+      AXPLM_AUTO_CREATE_SCHEMA: "false"
+      AXPLM_MINIO_ENDPOINT: minio:9000
+      AXPLM_MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-axplm}
+      AXPLM_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-now}
+      AXPLM_MINIO_BUCKET: axplm-files
+      AXPLM_MINIO_SECURE: "false"
+      AXPLM_CLAMAV_HOST: clamav
+      AXPLM_CLAMAV_PORT: "3310"
+    depends_on:
+      api:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    networks: [backend]
+
+  web:
+    build:
+      context: ../apps/web
+      args:
+        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-development}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+        VITE_KEYCLOAK_URL: ${VITE_KEYCLOAK_URL:-http://localhost:8081}
+        VITE_KEYCLOAK_REALM: ${VITE_KEYCLOAK_REALM:-axplm}
+        VITE_KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-axplm-web}
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:${AXPLM_WEB_HOST_PORT:-8080}:8080"
+    networks: [frontend]
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  postgres-data:
+  minio-data:
+  nats-data:
+  opensearch-data:
+  clamav-data:

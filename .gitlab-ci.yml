@@ -1,0 +1,89 @@
+stages:
+  - validate
+  - test
+  - security
+  - build
+
+default:
+  interruptible: true
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  npm_config_cache: "$CI_PROJECT_DIR/.cache/npm"
+
+api-quality:
+  stage: test
+  image: python:3.12-slim
+  cache:
+    key: python-312
+    paths: [.cache/pip]
+  before_script:
+    - python -m pip install -e "apps/api[dev]"
+  script:
+    - python -m ruff format --check apps/api/src apps/api/tests
+    - python -m ruff check apps/api/src apps/api/tests
+    - python -m pytest apps/api/tests --junitxml=test-results/api-junit.xml --cov=axplm --cov-report=xml:test-results/api-coverage.xml
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/api-junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: test-results/api-coverage.xml
+    paths: [test-results/]
+    expire_in: 30 days
+
+contracts:
+  stage: validate
+  image: python:3.12-slim
+  before_script:
+    - python -m pip install -e "apps/api[dev]"
+  script:
+    - python -c "import json,pathlib; from axplm.main import app; generated=json.dumps(app.openapi(),ensure_ascii=False,indent=2); committed=pathlib.Path('docs/contracts/openapi.json').read_text(encoding='utf-8'); assert generated == committed, 'OpenAPI contract is stale'"
+    - python -c "import json,pathlib,yaml; json.loads(pathlib.Path('deploy/keycloak/axplm-realm.json').read_text(encoding='utf-8')); yaml.safe_load(pathlib.Path('deploy/compose.yml').read_text(encoding='utf-8')); yaml.safe_load(pathlib.Path('docs/contracts/asyncapi.yml').read_text(encoding='utf-8'))"
+
+web-quality:
+  stage: test
+  image: node:24-alpine
+  cache:
+    key: web-node-24
+    paths: [.cache/npm]
+  before_script:
+    - cd apps/web
+    - npm ci
+  script:
+    - npm run test
+    - npm run build
+    - npm run build-storybook
+  artifacts:
+    paths:
+      - apps/web/dist/
+      - apps/web/storybook-static/
+    expire_in: 14 days
+
+filesystem-security:
+  stage: security
+  image:
+    name: aquasec/trivy:0.65.0
+    entrypoint: [""]
+  script:
+    - mkdir -p security-results
+    - trivy fs --format cyclonedx --output security-results/sbom.cdx.json .
+    - trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+  artifacts:
+    when: always
+    paths: [security-results/]
+    expire_in: 90 days
+
+container-build:
+  stage: build
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build --pull -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" apps/api
+    - docker build --pull -t "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA" apps/web
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_TAG'

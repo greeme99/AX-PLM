@@ -1,0 +1,182 @@
+export type PartState = 'InWork' | 'Review' | 'Released' | 'Superseded' | 'Obsolete';
+
+export interface Part {
+  id: string;
+  part_number: string;
+  name: string;
+  classification: string;
+  site_id: string | null;
+  project_id: string | null;
+  version: number;
+}
+
+export interface PartPage {
+  items: Part[];
+  next_cursor: string | null;
+}
+
+export interface ApiError {
+  code: string;
+  message: string;
+  correlation_id: string;
+}
+
+export interface Revision {
+  id: string;
+  part_master_id: string;
+  revision: string;
+  state: PartState;
+  description: string | null;
+  attributes: Record<string, unknown>;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BomNode {
+  line_id: string;
+  parent_revision_id: string;
+  child_revision_id: string;
+  display_revision_id: string;
+  find_number: string;
+  depth: number;
+  path: string[];
+  quantity: string;
+  cumulative_quantity: string;
+  unit: string;
+  effective_from?: string | null;
+  effective_to?: string | null;
+  alternate_group?: string | null;
+  alternate_priority?: number;
+  part_number: string;
+  revision: string;
+  part_name: string;
+  state: PartState;
+}
+
+export interface Change {
+  id: string;
+  change_number: string;
+  change_type: 'ECR' | 'ECO' | 'ECN';
+  title: string;
+  reason: string;
+  state: string;
+  affected_revision_ids: string[];
+  version: number;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface ChangePage {
+  items: Change[];
+}
+
+export interface ChangeImpactItem {
+  revision_id: string;
+  part_id: string;
+  part_number: string;
+  revision: string;
+  relation: 'affected' | 'upstream' | 'downstream';
+  depth: number;
+  source_revision_id: string;
+}
+
+export interface ChangeImpact {
+  change_id: string;
+  change_number: string;
+  items: ChangeImpactItem[];
+  counts: Record<string, number>;
+  warnings: string[];
+}
+
+export interface ApprovalInboxItem {
+  id: string;
+  change_id: string;
+  stage: string;
+  status: string;
+  assignee_role: string;
+  assignee_id: string | null;
+  version: number;
+  decision_reason: string | null;
+  created_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+  change_number: string;
+  change_type: string;
+  change_title: string;
+  change_state: string;
+}
+
+export interface RelatedDocument {
+  relation_id: string;
+  relation_type: string;
+  document_id: string;
+  document_number: string;
+  title: string;
+  document_revision_id: string;
+  revision: string;
+  state: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  actor: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface DigitalThread {
+  revision_id: string;
+  documents: RelatedDocument[];
+  changes: Change[];
+  audit_events: AuditEvent[];
+}
+
+export interface SearchItem {
+  object_type: 'PartMaster' | 'Document';
+  id: string;
+  number: string;
+  title: string;
+  classification: string;
+  site_id: string | null;
+  project_id: string | null;
+}
+
+export interface SearchResult {
+  items: SearchItem[];
+  mode: 'opensearch' | 'database' | 'degraded-database';
+}
+
+export interface SavedSearch {
+  id: string;
+  owner_id: string;
+  name: string;
+  query: string;
+  created_at: string;
+}
+
+export interface BomRedlineItem {
+  find_number: string;
+  change: 'added' | 'removed' | 'modified';
+  changed_fields: string[];
+  before: { child_revision_id: string; part_number: string; revision: string; quantity: string; unit: string; alternate_group: string | null; alternate_priority: number } | null;
+  after: { child_revision_id: string; part_number: string; revision: string; quantity: string; unit: string; alternate_group: string | null; alternate_priority: number } | null;
+}
+
+export interface BomRedline {
+  baseline_id: string;
+  comparison_baseline_id: string;
+  items: BomRedlineItem[];
+  counts: Record<'added' | 'removed' | 'modified', number>;
+}
+
+export interface BomBaseline {
+  id: string;
+  revision_id: string;
+  eco_id: string;
+  checksum: string;
+  created_at: string;
+}
