@@ -1,0 +1,27 @@
+requirement_id,priority,feature,design_or_api,test_id,release_evidence,status
+REQ-PART-001,P0,Part Master,POST /api/v1/parts,T-PART-001,pytest test_part_number_is_unique_and_normalized,Implemented-Tested
+REQ-PART-002,P0,Part Revision,POST /api/v1/revisions/{revision_id}/transitions,T-PART-002,pytest test_revision_transition_requires_current_etag,Implemented-Tested
+REQ-PART-003,P1,Classification,Part attribute schema,T-PART-003,Generic classification attributes only,Partial
+REQ-BOM-001,P0,EBOM,POST /api/v1/revisions/{revision_id}/bom-lines,T-BOM-001,pytest test_bom_explosion_and_cycle_prevention,Implemented-Tested
+REQ-BOM-002,P0,BOM cycle prevention,BOM domain invariant,T-BOM-002,pytest test_bom_explosion_and_cycle_prevention,Implemented-Tested
+REQ-BOM-003,P0,BOM traversal,GET explosion and where-used,T-BOM-003,pytest test_bom_explosion_and_cycle_prevention,Implemented-Tested
+REQ-BOM-004,P1,Effectivity and alternates,BomLine and BomBaseline,T-BOM-004,Effectivity schema and release baseline implemented,Partial
+REQ-DOC-001,P0,Document versioning,Upload session scan pipeline and immutable file version,T-DOC-001,pytest document control and file scanner promotion tests,Implemented-Tested
+REQ-DOC-002,P0,Immutable released document,Document state machine,T-DOC-002,pytest test_document_file_version_and_release_are_controlled,Implemented-Tested
+REQ-CHG-001,P0,Change workflow,ECR/ECO/ECN transition and approval Inbox API,T-CHG-001,pytest approval gate and ECO release tests,Implemented-Tested
+REQ-CHG-002,P0,Atomic release,ECO release service and outbox,T-CHG-002,pytest test_eco_release_is_audited_baselined_and_idempotent,Implemented-Tested
+REQ-CHG-003,P1,Impact analysis,Change impact and revision Digital Thread APIs,T-CHG-003,pytest change impact and digital thread tests,Implemented-Tested
+REQ-AUD-001,P0,Audit trail,Audit events and query API,T-AUD-001,pytest release and document audit assertions,Implemented-Tested
+REQ-SRCH-001,P0,Search,OpenSearch projection and GET /api/v1/search,T-SRCH-001,Part and document metadata search ACL and degradation tests; document body extraction pending,Partial
+REQ-AI-001,P0,AI authorization,POST /api/v1/ai/query,T-AI-001,pytest test_ai_is_fail_closed_and_respects_scope,Partial
+REQ-AI-002,P0,Grounded AI response,AI response schema,T-AI-002,Fail-closed response implemented; RAG pending,Partial
+REQ-AI-003,P0,AI read-only boundary,AI service account policy,T-AI-003,pytest test_ai_is_fail_closed_and_respects_scope,Implemented-Tested
+REQ-INT-001,P1,Release events,CloudEvents and AsyncAPI,T-INT-001,Outbox payload and docs/contracts/asyncapi.yml,Implemented-Tested
+REQ-INT-002,P1,Reliable adapters,Outbox consumer and DLQ,T-INT-002,Dispatcher backoff stable message ID and DLQ unit-tested; live NATS integration pending,Partial
+REQ-MIG-001,P0,Excel and file migration,Part/BOM migration CLI and reconciliation,T-MIG-001,CSV/XLSX Part and BOM atomic importer tested; document file migration pending,Partial
+REQ-SEC-001,P0,OIDC authentication,Keycloak and Web PKCE integration,T-SEC-001,API validation realm import and browser PKCE implemented; live integration pending,Partial
+REQ-SEC-002,P0,Contextual authorization,Policy dependency,T-SEC-002,pytest test_site_scope_hides_parts_and_changes,Implemented-Tested
+REQ-SEC-003,P0,MFA and break-glass,Keycloak realm policy,T-SEC-003,MFA and break-glass operating procedure pending,Partial
+REQ-OPS-001,P0,Availability and recovery,HA and DR design,T-OPS-001,,Planned
+REQ-OPS-002,P0,Offline runtime,Egress-deny deployment policy,T-OPS-002,,Planned
+REQ-QMS-001,P0,QMS evidence,Audit and document controls,T-QMS-001,,Planned
