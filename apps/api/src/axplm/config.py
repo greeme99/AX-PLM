@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = "sqlite:///./axplm.db"
     auth_mode: str = "development"
-    keycloak_issuer: str = "http://localhost:8080/realms/axplm"
+    keycloak_issuer: str = "http://localhost:8081/realms/ax-enterprise"
     keycloak_audience: str = "axplm-api"
     ai_enabled: bool = False
     ai_base_url: str = "http://localhost:8001/v1"

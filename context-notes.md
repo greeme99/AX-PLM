@@ -164,3 +164,16 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
 - **A-4.** 표준 `wave-archive-run.sh`로 Archive를 복구하자 같은 이벤트가 자동 보관돼 `archived_at=true`, Archive 행 1건으로 수렴했다. 업무 전달 상태·attempts는 변하지 않았다.
 - **A-6.** 문서 21은 Archive를 업무 소비자가 아니라고 명시하고 소비자 칸에 `archive`를 적지 않는다. 이번 검증도 이를 소비 실적이나 부채 해소로 집계하지 않았다.
 - **잔여.** Claude 소유 `wave-archive-smoke.sh`가 현재 워크스페이스에 없어 A-2(중복 수집)·A-5(미등록 타입 수용)는 아직 그 하네스로 실행하지 못했다. R-6 코드 배선과 A-1·A-3·A-4·A-6·A-7 증적은 인계 가능하다.
+
+## 2026-12-01 공통표준(AX-EP-STD-001 v1.3) 인증/레지스트리 정렬
+
+- **결정.** AX-PLM 인증/레지스트리를 공통표준에 정렬(사용자 승인). 아키텍처(STD-ARC-01/02)·ax-common.js(STD-UI-07)는 범위 외 백로그.
+- **적용(앱 코드 기본값).**
+  - `apps/web/src/auth.ts` — realm `axplm`→`ax-enterprise`, client `axplm-web`→`ax-plm-web`, scope `openid profile`→`openid email profile ax-claims`(STD-AUTH-01). (KEYCLOAK_URL 8081 기존 정상)
+  - `apps/api/src/axplm/config.py` — `keycloak_issuer` `8080/realms/axplm`→`8081/realms/ax-enterprise`.
+  - 영향: `development` 모드는 무영향(인증 우회), `oidc` 통합 모드에서 ax-enterprise/ax-plm-web를 대상으로 함.
+- **플랫폼/IMP 프로비저닝 요청(선행 필요, 타 소유 미수정).**
+  - 공유 `ax-enterprise` realm에 `ax-plm-web`(Authorization Code+PKCE S256 public) 클라이언트와 `ax-claims` client scope 등록 — `infra/keycloak/seed-web-sso-clients.sh` + realm export 반영.
+  - API audience(`axplm-api`) 토큰 매핑 정책 확정(표준 미규정).
+- **이월(미수정, 플랫폼 결정/백로그).** `deploy/compose.yml`, `.env.example`, `deploy/keycloak/axplm-realm.json`, `apps/api/scripts/compose_smoke.py`, `Source_Move/PLM-0*.md`는 standalone 프로비저닝/번들이라 보류. STD-ARC-01(FE Next.js), STD-ARC-02(BE NestJS+Prisma), STD-UI-07(ax-common.js)은 재플랫폼 과제.
+- **검증.** 값 치환 수정, 기존 테스트 옛 값 단언 없음. `.claude/rules/security.md`에 따라 인증 경계 변경은 security-reviewer 검토 권장. git commit/push는 별도 지시 시.

@@ -24,8 +24,8 @@ interface JwtClaims {
 
 const AUTH_MODE = import.meta.env.VITE_AUTH_MODE ?? 'development';
 const KEYCLOAK_URL = import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8081';
-const REALM = import.meta.env.VITE_KEYCLOAK_REALM ?? 'axplm';
-const CLIENT_ID = import.meta.env.VITE_KEYCLOAK_CLIENT_ID ?? 'axplm-web';
+const REALM = import.meta.env.VITE_KEYCLOAK_REALM ?? 'ax-enterprise';
+const CLIENT_ID = import.meta.env.VITE_KEYCLOAK_CLIENT_ID ?? 'ax-plm-web';
 const TOKEN_KEY = 'axplm.access_token';
 const REFRESH_KEY = 'axplm.refresh_token';
 const VERIFIER_KEY = 'axplm.pkce_verifier';
@@ -155,7 +155,7 @@ export async function login(): Promise<void> {
     client_id: CLIENT_ID,
     redirect_uri: redirectUri(),
     response_type: 'code',
-    scope: 'openid profile',
+    scope: 'openid email profile ax-claims',
     state,
     code_challenge: await challenge(verifier),
     code_challenge_method: 'S256',
