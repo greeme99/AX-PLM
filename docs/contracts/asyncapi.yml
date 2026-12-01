@@ -1,0 +1,89 @@
+asyncapi: 3.0.0
+info:
+  title: AX-PLM Integration Events
+  version: 1.0.0
+  description: 릴리스 제품 데이터를 ERP/MES 어댑터에 전달하는 내부 이벤트 계약
+defaultContentType: application/cloudevents+json
+servers:
+  production:
+    host: nats.axplm.internal:4222
+    protocol: nats
+    description: 온프레미스 NATS JetStream
+channels:
+  productReleased:
+    address: com.axplm.product.released.v1
+    messages:
+      productReleased:
+        $ref: '#/components/messages/ProductReleased'
+  searchRecordUpsert:
+    address: com.axplm.search.record.upsert.v1
+    messages:
+      searchRecordUpsert:
+        $ref: '#/components/messages/SearchRecordUpsert'
+operations:
+  publishProductReleased:
+    action: send
+    channel:
+      $ref: '#/channels/productReleased'
+  projectSearchRecord:
+    action: receive
+    channel:
+      $ref: '#/channels/searchRecordUpsert'
+components:
+  messages:
+    ProductReleased:
+      name: ReleasedProductPackage
+      title: Released product package
+      payload:
+        $ref: '#/components/schemas/CloudEvent'
+    SearchRecordUpsert:
+      name: SearchRecordUpsert
+      title: Search projection upsert
+      payload:
+        $ref: '#/components/schemas/SearchCloudEvent'
+  schemas:
+    CloudEvent:
+      type: object
+      required: [specversion, type, source, id, time, subject, data]
+      properties:
+        specversion: { type: string, const: '1.0' }
+        type: { type: string, const: com.axplm.product.released.v1 }
+        source: { type: string, const: /axplm/changes }
+        id: { type: string, format: uuid }
+        time: { type: string, format: date-time }
+        subject: { type: string }
+        data:
+          type: object
+          required: [eco_id, eco_number, revision_ids, baseline_ids]
+          properties:
+            eco_id: { type: string, format: uuid }
+            eco_number: { type: string }
+            revision_ids:
+              type: array
+              items: { type: string, format: uuid }
+            baseline_ids:
+              type: array
+              items: { type: string, format: uuid }
+    SearchCloudEvent:
+      type: object
+      required: [specversion, type, source, id, time, subject, data]
+      properties:
+        specversion: { type: string, const: '1.0' }
+        type: { type: string, const: com.axplm.search.record.upsert.v1 }
+        source: { type: string, const: /axplm/search-index }
+        id: { type: string, format: uuid }
+        time: { type: string, format: date-time }
+        subject: { type: string, format: uuid }
+        data:
+          type: object
+          required: [object_type, object_id, number, title, classification, updated_at]
+          properties:
+            object_type: { type: string, enum: [PartMaster, Document] }
+            object_id: { type: string, format: uuid }
+            number: { type: string }
+            title: { type: string }
+            classification: { type: string }
+            site_id: { type: [string, 'null'] }
+            project_id: { type: [string, 'null'] }
+            content: { type: string }
+            updated_at: { type: string, format: date-time }
