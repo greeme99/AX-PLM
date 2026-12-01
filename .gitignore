@@ -22,3 +22,23 @@ venv/
 tmp/
 .DS_Store
 .idea/
+
+# AX-PLM local development artifacts
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.storybook-static/
+apps/web/.storybook/*.js
+apps/web/.storybook/*.d.ts
+apps/web/vite.config.js
+apps/web/vite.config.d.ts
+.data/
+.vscode/
+Thumbs.db
+.coverage
+htmlcov/
+test-results/
+playwright-report/
+*.tsbuildinfo
