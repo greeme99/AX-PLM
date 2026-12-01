@@ -1,0 +1,2 @@
+parent_part_number,parent_revision,child_part_number,child_revision,find_number,quantity,unit,reference_designators
+ASM-1000,A,PCB-1000,A,0010,1,EA,
