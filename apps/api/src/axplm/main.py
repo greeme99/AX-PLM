@@ -1,0 +1,1369 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, Header, Query, Request, Response
+from sqlalchemy import false, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .auth import Principal, get_principal, require_any_role, require_service_role
+from .config import get_settings
+from .database import Base, engine, get_db
+from .errors import DomainError, domain_error_handler
+from .models import (
+    Approval,
+    AuditEvent,
+    BomBaseline,
+    BomBaselineLine,
+    BomLine,
+    Document,
+    DocumentRevision,
+    EngineeringChange,
+    FileUploadSession,
+    FileVersion,
+    ObjectRelation,
+    PartMaster,
+    PartRevision,
+    SavedSearch,
+    Site,
+    new_id,
+)
+from .schemas import (
+    AiAnswer,
+    AiQuery,
+    ApprovalDecisionRequest,
+    ApprovalInboxItem,
+    ApprovalRead,
+    AuditRead,
+    BomBaselineRead,
+    BomLineCreate,
+    BomLineRead,
+    BomNode,
+    BomRedlineRead,
+    ChangeCreate,
+    ChangeImpactRead,
+    ChangeRead,
+    DigitalThreadRead,
+    DocumentCreate,
+    DocumentRead,
+    DocumentRevisionCreate,
+    DocumentRevisionRead,
+    ErrorBody,
+    FileScanResult,
+    FileScanResultRead,
+    FileUploadCreate,
+    FileUploadRead,
+    FileVersionRead,
+    ObjectRelationCreate,
+    ObjectRelationRead,
+    PartCreate,
+    PartRead,
+    RevisionCreate,
+    RevisionRead,
+    SavedSearchCreate,
+    SavedSearchRead,
+    SearchRead,
+    SiteCreate,
+    SiteRead,
+    TransitionRequest,
+)
+from .search import OpenSearchBackend, SearchUnavailable, get_search_backend
+from .services import (
+    add_bom_line,
+    analyze_change_impact,
+    as_etag,
+    create_change,
+    create_document,
+    create_document_revision,
+    create_file_upload_session,
+    create_object_relation,
+    create_part,
+    create_revision,
+    create_site,
+    decide_approval,
+    explode_bom,
+    finalize_file_upload_session,
+    find_idempotent_response,
+    remember_idempotent_response,
+    transition_change,
+    transition_document_revision,
+    transition_revision,
+    where_used,
+)
+from .storage import ObjectStorage, get_object_storage
+
+settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.auto_create_schema:
+        Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title="AX-PLM API",
+    version="0.1.0",
+    description="On-premise product lifecycle management core API",
+    lifespan=lifespan,
+)
+app.add_exception_handler(DomainError, domain_error_handler)
+
+
+@app.middleware("http")
+async def correlation_id_middleware(request: Request, call_next):
+    correlation_id = request.headers.get("X-Correlation-ID") or str(uuid4())
+    request.state.correlation_id = correlation_id
+    response = await call_next(request)
+    response.headers["X-Correlation-ID"] = correlation_id
+    return response
+
+
+def correlation_id(request: Request) -> str:
+    return request.state.correlation_id
+
+
+def get_part_or_404(db: Session, part_id: str) -> PartMaster:
+    part = db.get(PartMaster, part_id)
+    if part is None:
+        raise DomainError("PART_NOT_FOUND", "Part was not found", status_code=404)
+    return part
+
+
+def get_revision_or_404(db: Session, revision_id: str) -> PartRevision:
+    revision = db.get(PartRevision, revision_id)
+    if revision is None:
+        raise DomainError("REVISION_NOT_FOUND", "Part revision was not found", status_code=404)
+    return revision
+
+
+def get_change_or_404(db: Session, change_id: str) -> EngineeringChange:
+    change = db.get(EngineeringChange, change_id)
+    if change is None:
+        raise DomainError("CHANGE_NOT_FOUND", "Engineering change was not found", status_code=404)
+    return change
+
+
+def get_document_or_404(db: Session, document_id: str) -> Document:
+    document = db.get(Document, document_id)
+    if document is None:
+        raise DomainError("DOCUMENT_NOT_FOUND", "Document was not found", status_code=404)
+    return document
+
+
+def get_document_revision_or_404(db: Session, revision_id: str) -> DocumentRevision:
+    revision = db.get(DocumentRevision, revision_id)
+    if revision is None:
+        raise DomainError(
+            "DOCUMENT_REVISION_NOT_FOUND", "Document revision was not found", status_code=404
+        )
+    return revision
+
+
+def get_approval_or_404(db: Session, approval_id: str) -> Approval:
+    approval = db.get(Approval, approval_id)
+    if approval is None:
+        raise DomainError("APPROVAL_NOT_FOUND", "Approval task was not found", status_code=404)
+    return approval
+
+
+def enforce_part_scope(principal: Principal, part: PartMaster) -> None:
+    if "admin" in principal.roles:
+        return
+    if not principal.site_ids or not part.site_id or part.site_id not in principal.site_ids:
+        raise DomainError("PART_NOT_FOUND", "Part was not found", status_code=404)
+    if part.project_id and (
+        not principal.project_ids or part.project_id not in principal.project_ids
+    ):
+        raise DomainError("PART_NOT_FOUND", "Part was not found", status_code=404)
+
+
+def enforce_document_scope(principal: Principal, document: Document) -> None:
+    if "admin" in principal.roles:
+        return
+    if not principal.site_ids or not document.site_id or document.site_id not in principal.site_ids:
+        raise DomainError("DOCUMENT_NOT_FOUND", "Document was not found", status_code=404)
+    if document.project_id and (
+        not principal.project_ids or document.project_id not in principal.project_ids
+    ):
+        raise DomainError("DOCUMENT_NOT_FOUND", "Document was not found", status_code=404)
+
+
+def enforce_requested_scope(
+    principal: Principal, site_id: str | None, project_id: str | None
+) -> None:
+    if "admin" in principal.roles:
+        return
+    if not site_id or not principal.site_ids or site_id not in principal.site_ids:
+        raise DomainError(
+            "SITE_SCOPE_DENIED", "Requested site scope is not allowed", status_code=403
+        )
+    if project_id and project_id not in principal.project_ids:
+        raise DomainError(
+            "PROJECT_SCOPE_DENIED", "Requested project scope is not allowed", status_code=403
+        )
+
+
+def enforce_change_scope(principal: Principal, db: Session, change: EngineeringChange) -> None:
+    for revision_id in change.affected_revision_ids:
+        revision = get_revision_or_404(db, revision_id)
+        enforce_part_scope(principal, revision.part_master)
+
+
+def filter_bom_scope(principal: Principal, db: Session, nodes: list[dict]) -> list[dict]:
+    if "admin" in principal.roles:
+        return nodes
+    visible: list[dict] = []
+    for node in nodes:
+        try:
+            for revision_id in node["path"]:
+                revision = get_revision_or_404(db, revision_id)
+                enforce_part_scope(principal, revision.part_master)
+        except DomainError:
+            continue
+        visible.append(node)
+    return visible
+
+
+def enrich_bom_nodes(db: Session, nodes: list[dict], *, direction: str) -> list[dict]:
+    enriched = []
+    for node in nodes:
+        display_revision_id = (
+            node["child_revision_id"] if direction == "downstream" else node["parent_revision_id"]
+        )
+        revision = get_revision_or_404(db, display_revision_id)
+        enriched.append(
+            {
+                **node,
+                "display_revision_id": display_revision_id,
+                "part_number": revision.part_master.part_number,
+                "revision": revision.revision,
+                "part_name": revision.part_master.name,
+                "state": revision.state,
+            }
+        )
+    return enriched
+
+
+@app.get("/health", tags=["system"])
+def health() -> dict:
+    return {"status": "ok", "service": "axplm-api", "version": app.version}
+
+
+@app.post("/api/v1/sites", response_model=SiteRead, status_code=201, tags=["administration"])
+def post_site(
+    payload: SiteCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("admin")),
+) -> Site:
+    return create_site(db, payload, actor=principal.user_id, correlation_id=correlation_id(request))
+
+
+@app.get("/api/v1/sites", response_model=list[SiteRead], tags=["administration"])
+def list_sites(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[Site]:
+    statement = select(Site).order_by(Site.code)
+    if "admin" not in principal.roles:
+        statement = (
+            statement.where(Site.id.in_(principal.site_ids))
+            if principal.site_ids
+            else statement.where(false())
+        )
+    return list(db.scalars(statement).all())
+
+
+@app.post(
+    "/api/v1/parts",
+    response_model=PartRead,
+    status_code=201,
+    tags=["parts"],
+    responses={409: {"model": ErrorBody}},
+)
+def post_part(
+    payload: PartCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "change_manager")),
+) -> PartMaster:
+    enforce_requested_scope(principal, payload.site_id, payload.project_id)
+    return create_part(db, payload, actor=principal.user_id, correlation_id=correlation_id(request))
+
+
+@app.get("/api/v1/parts", tags=["parts"])
+def list_parts(
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = None,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    statement = select(PartMaster).order_by(PartMaster.id).limit(limit + 1)
+    if cursor:
+        statement = statement.where(PartMaster.id > cursor)
+    if "admin" not in principal.roles:
+        statement = (
+            statement.where(PartMaster.site_id.in_(principal.site_ids))
+            if principal.site_ids
+            else statement.where(false())
+        )
+        if principal.project_ids:
+            statement = statement.where(PartMaster.project_id.in_(principal.project_ids))
+    parts = list(db.scalars(statement).all())
+    has_more = len(parts) > limit
+    items = parts[:limit]
+    return {
+        "items": [PartRead.model_validate(item).model_dump(mode="json") for item in items],
+        "next_cursor": items[-1].id if has_more else None,
+    }
+
+
+@app.get("/api/v1/parts/{part_id}", response_model=PartRead, tags=["parts"])
+def get_part(
+    part_id: str,
+    response: Response,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> PartMaster:
+    part = get_part_or_404(db, part_id)
+    enforce_part_scope(principal, part)
+    response.headers["ETag"] = as_etag(part.version)
+    return part
+
+
+@app.post(
+    "/api/v1/parts/{part_id}/revisions",
+    response_model=RevisionRead,
+    status_code=201,
+    tags=["parts"],
+)
+def post_revision(
+    part_id: str,
+    payload: RevisionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "change_manager")),
+) -> PartRevision:
+    part = get_part_or_404(db, part_id)
+    enforce_part_scope(principal, part)
+    return create_revision(
+        db, part, payload, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+
+
+@app.get(
+    "/api/v1/parts/{part_id}/revisions",
+    response_model=list[RevisionRead],
+    tags=["parts"],
+)
+def list_part_revisions(
+    part_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[PartRevision]:
+    part = get_part_or_404(db, part_id)
+    enforce_part_scope(principal, part)
+    return list(
+        db.scalars(
+            select(PartRevision)
+            .where(PartRevision.part_master_id == part_id)
+            .order_by(PartRevision.created_at.desc())
+        ).all()
+    )
+
+
+@app.get("/api/v1/revisions/{revision_id}", response_model=RevisionRead, tags=["parts"])
+def get_revision(
+    revision_id: str,
+    response: Response,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> PartRevision:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    response.headers["ETag"] = as_etag(revision.version)
+    return revision
+
+
+@app.post(
+    "/api/v1/revisions/{revision_id}/transitions",
+    response_model=RevisionRead,
+    tags=["parts"],
+)
+def post_revision_transition(
+    revision_id: str,
+    payload: TransitionRequest,
+    request: Request,
+    response: Response,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "change_manager", "approver")),
+) -> PartRevision:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    changed = transition_revision(
+        db,
+        revision,
+        payload.target_state,
+        payload.reason,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+        if_match=if_match,
+    )
+    response.headers["ETag"] = as_etag(changed.version)
+    return changed
+
+
+@app.post(
+    "/api/v1/revisions/{revision_id}/bom-lines",
+    response_model=BomLineRead,
+    status_code=201,
+    tags=["bom"],
+)
+def post_bom_line(
+    revision_id: str,
+    payload: BomLineCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "change_manager")),
+):
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    child_revision = get_revision_or_404(db, payload.child_revision_id)
+    enforce_part_scope(principal, child_revision.part_master)
+    return add_bom_line(
+        db,
+        revision,
+        payload,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+    )
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/bom-lines",
+    response_model=list[BomLineRead],
+    tags=["bom"],
+)
+def list_bom_lines(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    nodes = filter_bom_scope(principal, db, explode_bom(db, revision_id))
+    visible_line_ids = {node["line_id"] for node in nodes if node["depth"] == 1}
+    return list(
+        db.scalars(
+            select(BomLine)
+            .where(
+                BomLine.parent_revision_id == revision_id,
+                BomLine.id.in_(visible_line_ids),
+            )
+            .order_by(BomLine.find_number)
+        ).all()
+    )
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/bom/explosion",
+    response_model=list[BomNode],
+    tags=["bom"],
+)
+def get_bom_explosion(
+    revision_id: str,
+    as_of: datetime | None = Query(default=None),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[dict]:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    nodes = filter_bom_scope(principal, db, explode_bom(db, revision_id, as_of=as_of))
+    return enrich_bom_nodes(db, nodes, direction="downstream")
+
+
+@app.get(
+    "/api/v1/bom-baselines/{baseline_id}/compare/{comparison_baseline_id}",
+    response_model=BomRedlineRead,
+    tags=["bom"],
+)
+def compare_bom_baselines(
+    baseline_id: str,
+    comparison_baseline_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    baseline = db.get(BomBaseline, baseline_id)
+    comparison = db.get(BomBaseline, comparison_baseline_id)
+    if baseline is None or comparison is None:
+        raise DomainError("BASELINE_NOT_FOUND", "BOM baseline was not found", status_code=404)
+    first_revision = get_revision_or_404(db, baseline.revision_id)
+    second_revision = get_revision_or_404(db, comparison.revision_id)
+    enforce_part_scope(principal, first_revision.part_master)
+    enforce_part_scope(principal, second_revision.part_master)
+
+    def keyed(item: BomBaseline) -> dict[str, dict]:
+        lines = db.scalars(
+            select(BomBaselineLine)
+            .where(BomBaselineLine.baseline_id == item.id)
+            .order_by(BomBaselineLine.find_number)
+        ).all()
+        return {
+            line.find_number: {
+                "child_revision_id": line.child_revision_id,
+                "quantity": str(line.quantity),
+                "unit": line.unit,
+                "alternate_group": line.alternate_group,
+                "alternate_priority": line.alternate_priority,
+                "part_number": db.get(PartRevision, line.child_revision_id).part_master.part_number,
+                "revision": db.get(PartRevision, line.child_revision_id).revision,
+            }
+            for line in lines
+        }
+
+    before = keyed(baseline)
+    after = keyed(comparison)
+    redline = []
+    for find_number in sorted(before.keys() | after.keys()):
+        old, new = before.get(find_number), after.get(find_number)
+        if old == new:
+            continue
+        change = "added" if old is None else "removed" if new is None else "modified"
+        fields = (
+            sorted(set(old or {}) | set(new or {}))
+            if old is None or new is None
+            else sorted(key for key in old if old[key] != new[key])
+        )
+        redline.append(
+            {
+                "find_number": find_number,
+                "change": change,
+                "changed_fields": fields,
+                "before": old,
+                "after": new,
+            }
+        )
+    counts = {
+        name: sum(1 for item in redline if item["change"] == name)
+        for name in ("added", "removed", "modified")
+    }
+    return {
+        "baseline_id": baseline.id,
+        "comparison_baseline_id": comparison.id,
+        "items": redline,
+        "counts": counts,
+    }
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/bom-baselines",
+    response_model=list[BomBaselineRead],
+    tags=["bom"],
+)
+def list_bom_baselines(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[BomBaseline]:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    return list(
+        db.scalars(
+            select(BomBaseline)
+            .where(BomBaseline.revision_id == revision_id)
+            .order_by(BomBaseline.created_at.desc())
+        ).all()
+    )
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/bom/where-used",
+    response_model=list[BomNode],
+    tags=["bom"],
+)
+def get_where_used(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[dict]:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    nodes = filter_bom_scope(principal, db, where_used(db, revision_id))
+    return enrich_bom_nodes(db, nodes, direction="upstream")
+
+
+@app.post(
+    "/api/v1/documents",
+    response_model=DocumentRead,
+    status_code=201,
+    tags=["documents"],
+)
+def post_document(
+    payload: DocumentCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality")),
+) -> Document:
+    enforce_requested_scope(principal, payload.site_id, payload.project_id)
+    return create_document(
+        db, payload, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+
+
+@app.get("/api/v1/documents/{document_id}", response_model=DocumentRead, tags=["documents"])
+def get_document(
+    document_id: str,
+    response: Response,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> Document:
+    document = get_document_or_404(db, document_id)
+    enforce_document_scope(principal, document)
+    response.headers["ETag"] = as_etag(document.version)
+    return document
+
+
+@app.post(
+    "/api/v1/documents/{document_id}/revisions",
+    response_model=DocumentRevisionRead,
+    status_code=201,
+    tags=["documents"],
+)
+def post_document_revision(
+    document_id: str,
+    payload: DocumentRevisionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality")),
+) -> DocumentRevision:
+    document = get_document_or_404(db, document_id)
+    enforce_document_scope(principal, document)
+    return create_document_revision(
+        db, document, payload, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+
+
+@app.get(
+    "/api/v1/document-revisions/{revision_id}",
+    response_model=DocumentRevisionRead,
+    tags=["documents"],
+)
+def get_document_revision(
+    revision_id: str,
+    response: Response,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> DocumentRevision:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    response.headers["ETag"] = as_etag(revision.version)
+    return revision
+
+
+@app.post(
+    "/api/v1/document-revisions/{revision_id}/upload-sessions",
+    response_model=FileUploadRead,
+    status_code=201,
+    tags=["documents"],
+)
+def post_file_upload_session(
+    revision_id: str,
+    payload: FileUploadCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality")),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> dict:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    if revision.state == "Released":
+        raise DomainError(
+            "RELEASED_DOCUMENT_IMMUTABLE",
+            "Released document revision cannot accept new files",
+            status_code=409,
+        )
+    if payload.file_name != payload.file_name.strip() or any(
+        marker in payload.file_name for marker in ("/", "\\", "\x00")
+    ):
+        raise DomainError("INVALID_FILE_NAME", "File name must not contain a path", status_code=422)
+    session_id = new_id()
+    object_key = f"quarantine/{revision.document_id}/{revision.id}/{session_id}/{payload.file_name}"
+    expires_delta = timedelta(minutes=settings.upload_session_minutes)
+    upload_url = storage.presigned_put(object_key, expires_delta)
+    upload_session = create_file_upload_session(
+        db,
+        revision,
+        payload,
+        session_id=session_id,
+        object_key=object_key,
+        expires_at=datetime.now(UTC) + expires_delta,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+    )
+    rendered = FileUploadRead.model_validate(upload_session).model_dump(mode="json")
+    rendered["upload_url"] = upload_url
+    return rendered
+
+
+@app.get(
+    "/api/v1/file-upload-sessions/pending",
+    response_model=list[FileUploadRead],
+    tags=["documents"],
+)
+def list_pending_file_upload_sessions(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_service_role("file_scanner")),
+) -> list[FileUploadSession]:
+    return list(
+        db.scalars(
+            select(FileUploadSession)
+            .where(FileUploadSession.status == "AWAITING_UPLOAD")
+            .order_by(FileUploadSession.created_at)
+            .limit(limit)
+        ).all()
+    )
+
+
+@app.post(
+    "/api/v1/file-upload-sessions/{upload_session_id}/scan-result",
+    response_model=FileScanResultRead,
+    tags=["documents"],
+)
+def post_file_scan_result(
+    upload_session_id: str,
+    payload: FileScanResult,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_service_role("file_scanner")),
+) -> dict:
+    upload_session, file_version = finalize_file_upload_session(
+        db,
+        upload_session_id,
+        payload,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+    )
+    return {"upload_session": upload_session, "file_version": file_version}
+
+
+@app.get(
+    "/api/v1/document-revisions/{revision_id}/files",
+    response_model=list[FileVersionRead],
+    tags=["documents"],
+)
+def list_file_versions(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[FileVersion]:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    return list(
+        db.scalars(
+            select(FileVersion)
+            .where(FileVersion.document_revision_id == revision_id)
+            .order_by(FileVersion.version)
+        ).all()
+    )
+
+
+@app.post(
+    "/api/v1/document-revisions/{revision_id}/transitions",
+    response_model=DocumentRevisionRead,
+    tags=["documents"],
+)
+def post_document_transition(
+    revision_id: str,
+    payload: TransitionRequest,
+    request: Request,
+    response: Response,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality", "approver")),
+) -> DocumentRevision:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    changed = transition_document_revision(
+        db,
+        revision,
+        payload.target_state,
+        payload.reason,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+        if_match=if_match,
+    )
+    response.headers["ETag"] = as_etag(changed.version)
+    return changed
+
+
+@app.post(
+    "/api/v1/changes",
+    response_model=ChangeRead,
+    status_code=201,
+    tags=["changes"],
+)
+def post_change(
+    payload: ChangeCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "change_manager", "quality")),
+) -> EngineeringChange:
+    return create_change(
+        db, payload, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+
+
+@app.get("/api/v1/changes", tags=["changes"])
+def list_changes(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    candidates = db.scalars(
+        select(EngineeringChange).order_by(EngineeringChange.updated_at.desc()).limit(limit * 3)
+    ).all()
+    visible = []
+    for change in candidates:
+        try:
+            enforce_change_scope(principal, db, change)
+        except DomainError:
+            continue
+        visible.append(ChangeRead.model_validate(change).model_dump(mode="json"))
+        if len(visible) == limit:
+            break
+    return {"items": visible}
+
+
+@app.get("/api/v1/changes/{change_id}", response_model=ChangeRead, tags=["changes"])
+def get_change(
+    change_id: str,
+    response: Response,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> EngineeringChange:
+    change = get_change_or_404(db, change_id)
+    enforce_change_scope(principal, db, change)
+    response.headers["ETag"] = as_etag(change.version)
+    return change
+
+
+@app.get(
+    "/api/v1/changes/{change_id}/impact",
+    response_model=ChangeImpactRead,
+    tags=["changes"],
+)
+def get_change_impact(
+    change_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    change = get_change_or_404(db, change_id)
+    enforce_change_scope(principal, db, change)
+    items = []
+    hidden = False
+    for impact in analyze_change_impact(db, change):
+        revision = get_revision_or_404(db, impact["revision_id"])
+        try:
+            enforce_part_scope(principal, revision.part_master)
+        except DomainError:
+            hidden = True
+            continue
+        items.append(
+            {
+                **impact,
+                "part_id": revision.part_master.id,
+                "part_number": revision.part_master.part_number,
+                "revision": revision.revision,
+            }
+        )
+    counts = {
+        relation: sum(1 for item in items if item["relation"] == relation)
+        for relation in ("affected", "upstream", "downstream")
+    }
+    return {
+        "change_id": change.id,
+        "change_number": change.change_number,
+        "items": items,
+        "counts": counts,
+        "warnings": ["Some impacted items are hidden by access policy"] if hidden else [],
+    }
+
+
+@app.post(
+    "/api/v1/changes/{change_id}/transitions",
+    response_model=ChangeRead,
+    tags=["changes"],
+)
+def post_change_transition(
+    change_id: str,
+    payload: TransitionRequest,
+    request: Request,
+    response: Response,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("change_manager", "approver", "quality")),
+):
+    if not idempotency_key:
+        raise DomainError(
+            "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required", status_code=428
+        )
+    route = f"/api/v1/changes/{change_id}/transitions"
+    body = payload.model_dump(mode="json")
+    existing = find_idempotent_response(
+        db, actor=principal.user_id, route=route, key=idempotency_key, payload=body
+    )
+    if existing is not None:
+        response.headers["Idempotency-Replayed"] = "true"
+        response.headers["ETag"] = as_etag(existing["version"])
+        return existing
+
+    change = get_change_or_404(db, change_id)
+    enforce_change_scope(principal, db, change)
+    changed = transition_change(
+        db,
+        change,
+        payload.target_state,
+        payload.reason,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+        if_match=if_match,
+        commit=False,
+    )
+    rendered = ChangeRead.model_validate(changed).model_dump(mode="json")
+    remember_idempotent_response(
+        db,
+        actor=principal.user_id,
+        route=route,
+        key=idempotency_key,
+        payload=body,
+        response=rendered,
+    )
+    response.headers["ETag"] = as_etag(changed.version)
+    return rendered
+
+
+@app.get("/api/v1/approvals/inbox", response_model=list[ApprovalInboxItem], tags=["approvals"])
+def get_approval_inbox(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[dict]:
+    statement = (
+        select(Approval)
+        .where(Approval.status == "Pending")
+        .order_by(Approval.created_at)
+        .limit(limit * 3)
+    )
+    approvals = db.scalars(statement).all()
+    visible = []
+    for approval in approvals:
+        if "admin" not in principal.roles and approval.assignee_role not in principal.roles:
+            if approval.assignee_id != principal.user_id:
+                continue
+        change = get_change_or_404(db, approval.change_id)
+        try:
+            enforce_change_scope(principal, db, change)
+        except DomainError:
+            continue
+        visible.append(
+            {
+                **ApprovalRead.model_validate(approval).model_dump(mode="json"),
+                "change_number": change.change_number,
+                "change_type": change.change_type,
+                "change_title": change.title,
+                "change_state": change.state,
+            }
+        )
+        if len(visible) == limit:
+            break
+    return visible
+
+
+@app.post(
+    "/api/v1/approvals/{approval_id}/decisions",
+    response_model=ApprovalRead,
+    tags=["approvals"],
+)
+def post_approval_decision(
+    approval_id: str,
+    payload: ApprovalDecisionRequest,
+    request: Request,
+    response: Response,
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("approver", "quality", "admin")),
+):
+    if not idempotency_key:
+        raise DomainError(
+            "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required", status_code=428
+        )
+    route = f"/api/v1/approvals/{approval_id}/decisions"
+    body = payload.model_dump(mode="json")
+    existing = find_idempotent_response(
+        db, actor=principal.user_id, route=route, key=idempotency_key, payload=body
+    )
+    if existing is not None:
+        response.headers["Idempotency-Replayed"] = "true"
+        response.headers["ETag"] = as_etag(existing["version"])
+        return existing
+    approval = get_approval_or_404(db, approval_id)
+    change = get_change_or_404(db, approval.change_id)
+    enforce_change_scope(principal, db, change)
+    if "admin" not in principal.roles:
+        assigned_to_user = approval.assignee_id == principal.user_id
+        assigned_to_role = (
+            approval.assignee_id is None and approval.assignee_role in principal.roles
+        )
+        if not assigned_to_user and not assigned_to_role:
+            raise DomainError(
+                "APPROVAL_ASSIGNEE_DENIED",
+                "Approval is assigned to another user or role",
+                status_code=403,
+            )
+    decided = decide_approval(
+        db,
+        approval,
+        payload,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+        if_match=if_match,
+    )
+    rendered = ApprovalRead.model_validate(decided).model_dump(mode="json")
+    remember_idempotent_response(
+        db,
+        actor=principal.user_id,
+        route=route,
+        key=idempotency_key,
+        payload=body,
+        response=rendered,
+    )
+    response.headers["ETag"] = as_etag(decided.version)
+    return rendered
+
+
+@app.post(
+    "/api/v1/object-relations",
+    response_model=ObjectRelationRead,
+    status_code=201,
+    tags=["digital-thread"],
+)
+def post_object_relation(
+    payload: ObjectRelationCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "change_manager", "quality")),
+) -> ObjectRelation:
+    objects = ((payload.source_type, payload.source_id), (payload.target_type, payload.target_id))
+    for object_type, object_id in objects:
+        if object_type == "PartRevision":
+            revision = get_revision_or_404(db, object_id)
+            enforce_part_scope(principal, revision.part_master)
+        else:
+            document_revision = get_document_revision_or_404(db, object_id)
+            enforce_document_scope(principal, document_revision.document)
+    return create_object_relation(
+        db, payload, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/digital-thread",
+    response_model=DigitalThreadRead,
+    tags=["digital-thread"],
+)
+def get_digital_thread(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    revision = get_revision_or_404(db, revision_id)
+    enforce_part_scope(principal, revision.part_master)
+    relations = db.scalars(
+        select(ObjectRelation).where(
+            or_(
+                (ObjectRelation.source_type == "PartRevision")
+                & (ObjectRelation.source_id == revision_id),
+                (ObjectRelation.target_type == "PartRevision")
+                & (ObjectRelation.target_id == revision_id),
+            )
+        )
+    ).all()
+    documents = []
+    for relation in relations:
+        document_revision_id = (
+            relation.target_id if relation.target_type == "DocumentRevision" else relation.source_id
+        )
+        document_revision = get_document_revision_or_404(db, document_revision_id)
+        try:
+            enforce_document_scope(principal, document_revision.document)
+        except DomainError:
+            continue
+        document = document_revision.document
+        documents.append(
+            {
+                "relation_id": relation.id,
+                "relation_type": relation.relation_type,
+                "document_id": document.id,
+                "document_number": document.document_number,
+                "title": document.title,
+                "document_revision_id": document_revision.id,
+                "revision": document_revision.revision,
+                "state": document_revision.state,
+            }
+        )
+    changes = []
+    for change in db.scalars(
+        select(EngineeringChange).order_by(EngineeringChange.updated_at.desc())
+    ):
+        if revision_id in change.affected_revision_ids:
+            changes.append(ChangeRead.model_validate(change).model_dump(mode="json"))
+    audit_events = []
+    if principal.roles.intersection({"admin", "auditor", "quality"}):
+        events = db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.entity_type == "PartRevision", AuditEvent.entity_id == revision_id)
+            .order_by(AuditEvent.created_at.desc())
+            .limit(100)
+        ).all()
+        audit_events = [AuditRead.model_validate(event).model_dump(mode="json") for event in events]
+    return {
+        "revision_id": revision_id,
+        "documents": documents,
+        "changes": changes,
+        "audit_events": audit_events,
+    }
+
+
+@app.get("/api/v1/search", response_model=SearchRead, tags=["search"])
+def search_parts(
+    q: str = Query(min_length=2, max_length=200),
+    limit: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+    search_backend: OpenSearchBackend | None = Depends(get_search_backend),
+) -> dict:
+    def render(record: PartMaster | Document) -> dict:
+        if isinstance(record, PartMaster):
+            return {
+                "object_type": "PartMaster",
+                "id": record.id,
+                "number": record.part_number,
+                "title": record.name,
+                "classification": record.classification,
+                "site_id": record.site_id,
+                "project_id": record.project_id,
+            }
+        return {
+            "object_type": "Document",
+            "id": record.id,
+            "number": record.document_number,
+            "title": record.title,
+            "classification": record.classification,
+            "site_id": record.site_id,
+            "project_id": record.project_id,
+        }
+
+    if search_backend is not None:
+        try:
+            hits = search_backend.search(
+                q,
+                site_ids=None if "admin" in principal.roles else set(principal.site_ids),
+                project_ids=None if "admin" in principal.roles else set(principal.project_ids),
+                limit=limit * 2,
+            )
+            items = []
+            for hit in hits:
+                record = (
+                    db.get(PartMaster, hit.object_id)
+                    if hit.object_type == "PartMaster"
+                    else db.get(Document, hit.object_id)
+                    if hit.object_type == "Document"
+                    else None
+                )
+                if record is None:
+                    continue
+                try:
+                    if isinstance(record, PartMaster):
+                        enforce_part_scope(principal, record)
+                    else:
+                        enforce_document_scope(principal, record)
+                except DomainError:
+                    continue
+                items.append(render(record))
+                if len(items) == limit:
+                    break
+            return {"items": items, "mode": "opensearch"}
+        except SearchUnavailable:
+            search_mode = "degraded-database"
+    else:
+        search_mode = "database"
+
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
+    part_statement = (
+        select(PartMaster)
+        .where(
+            or_(
+                PartMaster.part_number.ilike(pattern, escape="\\"),
+                PartMaster.name.ilike(pattern, escape="\\"),
+            )
+        )
+        .order_by(PartMaster.part_number)
+        .limit(limit)
+    )
+    document_statement = (
+        select(Document)
+        .where(
+            or_(
+                Document.document_number.ilike(pattern, escape="\\"),
+                Document.title.ilike(pattern, escape="\\"),
+            )
+        )
+        .order_by(Document.document_number)
+        .limit(limit)
+    )
+    if "admin" not in principal.roles:
+        part_statement = (
+            part_statement.where(PartMaster.site_id.in_(principal.site_ids))
+            if principal.site_ids
+            else part_statement.where(false())
+        )
+        document_statement = (
+            document_statement.where(Document.site_id.in_(principal.site_ids))
+            if principal.site_ids
+            else document_statement.where(false())
+        )
+        if principal.project_ids:
+            part_statement = part_statement.where(
+                or_(
+                    PartMaster.project_id.is_(None),
+                    PartMaster.project_id.in_(principal.project_ids),
+                )
+            )
+            document_statement = document_statement.where(
+                or_(
+                    Document.project_id.is_(None),
+                    Document.project_id.in_(principal.project_ids),
+                )
+            )
+    records = [*db.scalars(part_statement).all(), *db.scalars(document_statement).all()]
+    return {"items": [render(record) for record in records[:limit]], "mode": search_mode}
+
+
+@app.get("/api/v1/search/saved", response_model=list[SavedSearchRead], tags=["search"])
+def list_saved_searches(
+    db: Session = Depends(get_db), principal: Principal = Depends(get_principal)
+) -> list[SavedSearch]:
+    return list(
+        db.scalars(
+            select(SavedSearch)
+            .where(SavedSearch.owner_id == principal.user_id)
+            .order_by(SavedSearch.created_at.desc())
+        ).all()
+    )
+
+
+@app.post("/api/v1/search/saved", response_model=SavedSearchRead, status_code=201, tags=["search"])
+def create_saved_search(
+    payload: SavedSearchCreate,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> SavedSearch:
+    saved = SavedSearch(
+        owner_id=principal.user_id, name=payload.name.strip(), query=payload.query.strip()
+    )
+    db.add(saved)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise DomainError(
+            "SAVED_SEARCH_EXISTS", "A saved search with this name already exists", status_code=409
+        ) from exc
+    db.refresh(saved)
+    return saved
+
+
+@app.delete("/api/v1/search/saved/{saved_search_id}", status_code=204, tags=["search"])
+def delete_saved_search(
+    saved_search_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> Response:
+    saved = db.scalar(
+        select(SavedSearch).where(
+            SavedSearch.id == saved_search_id, SavedSearch.owner_id == principal.user_id
+        )
+    )
+    if saved is None:
+        raise DomainError("SAVED_SEARCH_NOT_FOUND", "Saved search was not found", status_code=404)
+    db.delete(saved)
+    db.commit()
+    return Response(status_code=204)
+
+
+@app.get("/api/v1/audit-events", response_model=list[AuditRead], tags=["audit"])
+def get_audit_events(
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_any_role("auditor", "quality")),
+):
+    statement = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)
+    if entity_type:
+        statement = statement.where(AuditEvent.entity_type == entity_type)
+    if entity_id:
+        statement = statement.where(AuditEvent.entity_id == entity_id)
+    return db.scalars(statement).all()
+
+
+@app.post("/api/v1/ai/query", response_model=AiAnswer, tags=["ai"])
+def post_ai_query(
+    payload: AiQuery,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+) -> AiAnswer:
+    requested_sites = set(payload.site_ids)
+    requested_projects = set(payload.project_ids)
+    if "admin" not in principal.roles:
+        if not principal.site_ids:
+            raise DomainError(
+                "AI_SCOPE_DENIED", "No authorized site scope is present", status_code=403
+            )
+        if not requested_sites:
+            requested_sites = set(principal.site_ids)
+        if requested_sites - set(principal.site_ids):
+            raise DomainError(
+                "AI_SCOPE_DENIED", "Requested site scope is not allowed", status_code=403
+            )
+        if requested_projects - set(principal.project_ids):
+            raise DomainError(
+                "AI_SCOPE_DENIED", "Requested project scope is not allowed", status_code=403
+            )
+    if not settings.ai_enabled:
+        return AiAnswer(
+            answer="On-premise AI is disabled. No external service was contacted.",
+            status="disabled",
+            confidence=0,
+            model_version=settings.ai_model,
+            citations=[],
+            correlation_id=correlation_id(request),
+        )
+    return AiAnswer(
+        answer="No qualified evidence was found; answer withheld.",
+        status="withheld",
+        confidence=0,
+        model_version=settings.ai_model,
+        citations=[],
+        correlation_id=correlation_id(request),
+    )

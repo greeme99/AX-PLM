@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "axplm-api"
+version = "0.1.0"
+description = "AX-PLM core API"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.116,<1.0",
+  "uvicorn[standard]>=0.35,<1.0",
+  "sqlalchemy>=2.0.41,<3.0",
+  "pydantic-settings>=2.10,<3.0",
+  "psycopg[binary]>=3.2.9,<4.0",
+  "PyJWT[crypto]>=2.10,<3.0",
+  "nats-py>=2.11,<3.0",
+  "openpyxl>=3.1,<4.0",
+  "minio>=7.2,<8.0",
+]
+
+[project.scripts]
+axplm-migrate = "axplm.migration:main"
+axplm-db-migrate = "axplm.db_migrate:main"
+axplm-search-indexer = "axplm.search_indexer:main"
+
+[project.optional-dependencies]
+dev = [
+  "httpx>=0.28,<1.0",
+  "pytest>=8.4,<9.0",
+  "pytest-cov>=6.2,<7.0",
+  "ruff>=0.12,<1.0",
+  "PyYAML>=6.0,<7.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/axplm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --disable-warnings"
+filterwarnings = [
+  "ignore::starlette.exceptions.StarletteDeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
