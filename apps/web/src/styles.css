@@ -334,6 +334,10 @@ tbody tr:hover { background: #f8faff; }
 .search-suggestions button strong { color: var(--brand); font-size: 12px; }
 .saved-search-form { display: flex; gap: 8px; }
 .saved-search-form input { flex: 1; min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; }
+.search-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.search-filters label { display: grid; min-width: 180px; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.search-filters select, .search-filters input { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); }
+.search-filters input { min-width: 220px; }
 .saved-search-list { margin: 14px 0 0; padding: 0; list-style: none; }
 .saved-search-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .saved-search-list li span { flex: 1; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
@@ -347,6 +351,18 @@ tbody tr:hover { background: #f8faff; }
 .redline-row--added { background: #ecfdf3; }
 .redline-row--removed { color: #b42318; background: #fef3f2; }
 .redline-row--modified { background: #fffaeb; }
+.document-files-cell { background: #f8fafc; }
+.document-files-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.document-files-toolbar strong { margin-right: auto; font-size: 12px; }
+.document-files-toolbar input[type="file"] { display: none; }
+.document-files-message { margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
+.document-files-state { color: var(--muted); font-size: 12px; }
+.document-file-list { display: grid; gap: 7px; margin: 0; padding: 2px 0; list-style: none; }
+.document-file-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; }
+.document-file-list li > span, .document-file-list code { color: var(--muted); font-size: 11px; }
+.file-scan { padding: 3px 7px; border-radius: 999px; font-weight: 700; }
+.file-scan--clean { color: #067647 !important; background: #ecfdf3; }
+.file-scan--infected, .file-scan--error { color: #b42318 !important; background: #fef3f2; }
 
 @media (max-width: 1080px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

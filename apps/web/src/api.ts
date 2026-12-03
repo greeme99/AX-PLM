@@ -7,10 +7,14 @@ import type {
   ChangeImpact,
   ChangePage,
   DigitalThread,
+  DocumentFileVersion,
+  FileUploadSession,
+  IntegrationReconciliation,
   Part,
   PartPage,
   Revision,
   SearchResult,
+  SearchFilters,
   SavedSearch,
   BomRedline,
   BomBaseline,
@@ -102,19 +106,53 @@ export function getDigitalThread(revisionId: string, signal?: AbortSignal): Prom
   return request(`/api/v1/revisions/${revisionId}/digital-thread`, { signal });
 }
 
-export function searchRecords(query: string, signal?: AbortSignal): Promise<SearchResult> {
-  return request(`/api/v1/search?q=${encodeURIComponent(query)}&limit=100`, { signal });
+export function getDocumentFiles(revisionId: string, signal?: AbortSignal): Promise<DocumentFileVersion[]> {
+  return request(`/api/v1/document-revisions/${revisionId}/files`, { signal });
+}
+
+export function createDocumentUpload(revisionId: string, file: File, sha256: string): Promise<FileUploadSession> {
+  return request(`/api/v1/document-revisions/${revisionId}/upload-sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file_name: file.name, expected_sha256: sha256, expected_size_bytes: file.size, content_type: file.type || 'application/octet-stream' }),
+  });
+}
+
+export async function uploadDocumentContent(sessionId: string, file: File): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/file-upload-sessions/${sessionId}/content`, {
+    method: 'PUT', body: file, headers: { ...authHeaders(), 'Content-Type': file.type || 'application/octet-stream' },
+  });
+  if (!response.ok) {
+    let message = '파일 업로드에 실패했습니다.';
+    try { const body = await response.json() as ApiError; message = body.message || message; } catch { /* Keep a safe fallback message. */ }
+    throw new AxPlmApiError(message, 'FILE_UPLOAD_FAILED', response.headers.get('X-Correlation-ID') ?? '');
+  }
+}
+
+export function getUploadSession(sessionId: string, signal?: AbortSignal): Promise<FileUploadSession> {
+  return request(`/api/v1/file-upload-sessions/${sessionId}`, { signal });
+}
+
+export function getIntegrationReconciliation(signal?: AbortSignal): Promise<IntegrationReconciliation> {
+  return request('/api/v1/integrations/reconciliation', { signal });
+}
+
+export function searchRecords(query: string, signal?: AbortSignal, filters: SearchFilters = {}): Promise<SearchResult> {
+  const params = new URLSearchParams({ q: query, limit: '100' });
+  if (filters.object_type) params.set('object_type', filters.object_type);
+  if (filters.classification) params.set('classification', filters.classification);
+  return request(`/api/v1/search?${params}`, { signal });
 }
 
 export function getSavedSearches(signal?: AbortSignal): Promise<SavedSearch[]> {
   return request('/api/v1/search/saved', { signal });
 }
 
-export function createSavedSearch(name: string, query: string): Promise<SavedSearch> {
+export function createSavedSearch(name: string, query: string, filters: SearchFilters): Promise<SavedSearch> {
   return request('/api/v1/search/saved', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, query }),
+    body: JSON.stringify({ name, query, filters: { object_type: filters.object_type || null, classification: filters.classification || null } }),
   });
 }
 
