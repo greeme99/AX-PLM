@@ -60,18 +60,18 @@
 - [x] Step 8 `Idempotency-Key` 누락 HTTP 400 재현.
 - [x] Key 보완 후 dual-mode 직무분리 HTTP 403 재현.
 - [x] 테스트용 PLM 데이터 정리와 Claude 수정 요청 기록.
-- [ ] Claude 스크립트에 멱등 Key와 Engineer·Reviewer·Approver OIDC Token 반영.
-- [ ] 수정된 합동 E2E를 재실행해 FAIL 0·SKIP 0 확인.
+- [x] Claude 스크립트에 멱등 Key와 Engineer·Reviewer·Approver OIDC Token 반영. 후속 R1-3 교차재현 증적 참조.
+- [x] 수정된 합동 E2E를 재실행해 FAIL 0·SKIP 0 확인. 후속 R1-3에서 PASS 35 · FAIL 0 · SKIP 0.
 
 ## 2026-07-25 W3-4 무우회 재관통
 
 - [x] Claude 개정 스크립트의 Idempotency-Key·3-token·무우회 조건 정적 확인.
-- [ ] Keycloak 4-actor 시드와 OIDC 토큰 발급 확인.
+- [x] Keycloak 4-actor 시드와 OIDC 토큰 발급 확인. R1-3 교차재현 증적 참조.
 - [x] PLM OIDC 기동과 MES 기동 확인.
 - [x] 수정 없는 제3자 재현 1회 실행.
-- [ ] SoD 403·업무 트리거 Outbox·MES 자동 반영 확인.
+- [x] SoD 403·업무 트리거 Outbox·MES 자동 반영 확인. R1-3 교차재현 증적 참조.
 - [x] 결과를 `AX-PLM/context-notes.md`에 P-B6 형식으로 기록.
-- [ ] Claude가 Keycloak 시드의 Direct Access Grant 실패를 해소한 뒤 재실행.
+- [x] Claude가 Keycloak 시드의 Direct Access Grant 실패를 해소한 뒤 재실행. R1-3 교차재현 증적 참조.
 
 ## 2026-07-25 C-3 잔여 부채 확인
 
@@ -102,7 +102,7 @@
 - [x] PLM Outbox 서비스 계정의 Client Credentials·역할·회사 클레임 계약 확정.
 - [x] MES·MDM 2-대상 Outbox 릴레이 구현.
 - [x] `plm.products.legacy_mdm_item_id` Migration·Prisma `legacyMdmItemId` 기록과 4xx 비재시도·5xx 재시도 테스트.
-- [ ] 실제 릴리즈 Outbox 기반 위임 검증 증적 인계.
+- [x] 실제 릴리즈 Outbox 기반 위임 검증 증적 인계. P-B6 제3자 재현 기록 참조.
 
 ## 2026-07-26 R-6 Event Archive 배선
 
