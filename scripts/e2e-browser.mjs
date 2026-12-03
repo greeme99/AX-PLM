@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +20,7 @@ const children = [];
 const serviceLogs = new Map();
 const checks = [];
 let cdp;
+let mockOidc;
 
 function check(name, condition) {
   assert.ok(condition, name);
@@ -35,6 +37,10 @@ function start(name, command, args, options = {}) {
       if (lines.length > 100) lines.shift();
     });
   }
+  child.on('error', (error) => lines.push(`process error: ${error.message}`));
+  child.on('exit', (code, signal) => {
+    if (code !== 0) lines.push(`process exit: code=${code} signal=${signal}`);
+  });
   children.push(child);
   serviceLogs.set(name, lines);
   return child;
@@ -75,6 +81,86 @@ async function jsonRequest(base, route, method = 'GET', body) {
   const payload = await response.json();
   if (!response.ok) throw new Error(`${method} ${route}: ${response.status} ${JSON.stringify(payload)}`);
   return payload;
+}
+
+async function startMockOidcProvider(port, webOrigin) {
+  const stats = { authorizationRequestValid: false, codeVerifierValid: false, logoutRequestValid: false };
+  const authorizationCodes = new Map();
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? '/', `http://${request.headers.host}`);
+    response.setHeader('Access-Control-Allow-Origin', webOrigin);
+    response.setHeader('Vary', 'Origin');
+
+    if (request.method === 'GET' && url.pathname.endsWith('/protocol/openid-connect/auth')) {
+      const state = url.searchParams.get('state');
+      const redirectUri = url.searchParams.get('redirect_uri');
+      const challenge = url.searchParams.get('code_challenge');
+      stats.authorizationRequestValid = url.searchParams.get('client_id') === 'axplm-web'
+        && url.searchParams.get('response_type') === 'code'
+        && url.searchParams.get('code_challenge_method') === 'S256'
+        && Boolean(state && challenge?.match(/^[A-Za-z0-9_-]{43}$/))
+        && redirectUri === `${webOrigin}/auth/callback`;
+      if (!stats.authorizationRequestValid) {
+        response.writeHead(400).end('Invalid authorization request');
+        return;
+      }
+      const code = `mock-code-${state}`;
+      authorizationCodes.set(code, { challenge, redirectUri });
+      response.writeHead(302, {
+        Location: `${redirectUri}?${new URLSearchParams({ code, state })}`,
+      }).end();
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname.endsWith('/protocol/openid-connect/token')) {
+      let rawBody = '';
+      for await (const chunk of request) rawBody += chunk;
+      const form = new URLSearchParams(rawBody);
+      const code = authorizationCodes.get(form.get('code'));
+      const verifier = form.get('code_verifier') ?? '';
+      const calculatedChallenge = createHash('sha256').update(verifier).digest('base64url');
+      stats.codeVerifierValid = form.get('grant_type') === 'authorization_code'
+        && form.get('client_id') === 'axplm-web'
+        && form.get('redirect_uri') === code?.redirectUri
+        && calculatedChallenge === code?.challenge;
+      if (!stats.codeVerifierValid) {
+        response.writeHead(400, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify({ error: 'invalid_grant' }));
+        return;
+      }
+      const claims = Buffer.from(JSON.stringify({
+        sub: 'browser-e2e-user',
+        name: 'PLM Browser E2E',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        realm_access: { roles: ['admin'] },
+      })).toString('base64url');
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        access_token: `eyJhbGciOiJub25lIn0.${claims}.mock-signature`,
+        refresh_token: 'browser-e2e-refresh',
+        expires_in: 3600,
+      }));
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname.endsWith('/protocol/openid-connect/logout')) {
+      const redirectUri = url.searchParams.get('post_logout_redirect_uri');
+      stats.logoutRequestValid = url.searchParams.get('client_id') === 'axplm-web'
+        && redirectUri === webOrigin;
+      if (!stats.logoutRequestValid) {
+        response.writeHead(400).end('Invalid logout request');
+        return;
+      }
+      response.writeHead(302, { Location: redirectUri }).end();
+      return;
+    }
+
+    response.writeHead(404).end();
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', resolve);
+  });
+  return { server, stats };
 }
 
 class DevTools {
@@ -155,9 +241,10 @@ function stop(child) {
 
 async function main() {
   mkdirSync(resultsDir, { recursive: true });
-  const [apiPort, webPort, debugPort] = await Promise.all([freePort(), freePort(), freePort()]);
+  const [apiPort, webPort, debugPort, oidcPort] = await Promise.all([freePort(), freePort(), freePort(), freePort()]);
   const apiBase = `http://127.0.0.1:${apiPort}`;
   const webBase = `http://127.0.0.1:${webPort}`;
+  const oidcBase = `http://127.0.0.1:${oidcPort}`;
   start('api', python, ['-m', 'uvicorn', 'axplm.main:app', '--host', '127.0.0.1', '--port', String(apiPort)], {
     cwd: tempDir,
     env: {
@@ -169,7 +256,7 @@ async function main() {
       AXPLM_SEARCH_ENABLED: 'false',
     },
   });
-  await waitUntil('API health', async () => (await fetch(`${apiBase}/health`)).ok);
+  await waitUntil('API health', async () => (await fetch(`${apiBase}/health`)).ok, 60000);
   check('API health', true);
 
   const topNumber = `E2E-ASM-${runId}`;
@@ -194,9 +281,19 @@ async function main() {
     reason: '브라우저 E2E 영향 검증', affected_revision_ids: [child.revision.id],
   });
 
+  mockOidc = await startMockOidcProvider(oidcPort, webBase);
+
   start('web', process.execPath, [path.join(webDir, 'node_modules', 'vite', 'bin', 'vite.js'), '--config', path.join(webDir, 'vite.config.ts'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], {
     cwd: webDir,
-    env: { ...process.env, AXPLM_DEV_API_URL: apiBase, AXPLM_E2E_DEBUG: 'true', VITE_AUTH_MODE: 'development' },
+    env: {
+      ...process.env,
+      AXPLM_DEV_API_URL: apiBase,
+      AXPLM_E2E_DEBUG: 'true',
+      VITE_AUTH_MODE: 'oidc',
+      VITE_KEYCLOAK_URL: oidcBase,
+      VITE_KEYCLOAK_REALM: 'axplm',
+      VITE_KEYCLOAK_CLIENT_ID: 'axplm-web',
+    },
   });
   await waitUntil('Web server', async () => (await fetch(webBase)).ok);
   check('Web server', true);
@@ -209,7 +306,12 @@ async function main() {
   ]);
   cdp = await connectChrome(debugPort);
   await cdp.send('Page.navigate', { url: webBase });
+  check('OIDC login screen rendered', await browserWait('OIDC login screen', `document.body.innerText.includes('Keycloak 로그인')`));
+  await clickByText('.auth-card button', 'Keycloak 로그인');
   check('Dashboard rendered', await browserWait('Dashboard', `document.body.innerText.includes('제품 데이터 운영 현황')`));
+  check('OIDC access token stored in session', await cdp.evaluate(`Boolean(sessionStorage.getItem('axplm.access_token'))`));
+  check('OIDC authorization request uses PKCE S256', mockOidc.stats.authorizationRequestValid);
+  check('OIDC code exchange validates PKCE verifier', mockOidc.stats.codeVerifierValid);
 
   await clickByText('.sidebar nav button', '제품');
   check('Part list rendered', await browserWait('Part list', `document.body.innerText.includes(${JSON.stringify(topNumber)}) && document.body.innerText.includes(${JSON.stringify(childNumber)})`));
@@ -238,9 +340,15 @@ async function main() {
 
   const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(path.join(resultsDir, 'browser-e2e-change-impact.png'), Buffer.from(screenshot.data, 'base64'));
+  await clickByText('.profile', 'PL');
+  check('OIDC logout clears session and returns to login', await browserWait(
+    'OIDC logged out',
+    `document.body.innerText.includes('Keycloak 로그인') && !sessionStorage.getItem('axplm.access_token')`,
+  ));
+  check('OIDC logout reaches provider', mockOidc.stats.logoutRequestValid);
   writeFileSync(path.join(resultsDir, 'browser-e2e-result.json'), JSON.stringify({
-    date: new Date().toISOString(), mode: 'local-sqlite-development', checks, status: 'passed',
-    limitation: 'PostgreSQL, Keycloak, MinIO, NATS and OpenSearch were not integrated in this run',
+    date: new Date().toISOString(), mode: 'local-sqlite-oidc-mock', checks, status: 'passed',
+    limitation: 'OIDC used a local protocol mock; PostgreSQL, Keycloak, MinIO, NATS and OpenSearch were not integrated in this run',
   }, null, 2));
   process.stdout.write(`Browser E2E passed: ${checks.length} checks\n`);
 }
@@ -254,6 +362,9 @@ try {
 } finally {
   cdp?.close();
   for (const child of children.reverse()) stop(child);
+  if (mockOidc?.server.listening) {
+    await new Promise((resolve) => mockOidc.server.close(resolve));
+  }
   const resolved = path.resolve(tempDir);
   const tempRoot = path.resolve(os.tmpdir()) + path.sep;
   if (resolved.startsWith(tempRoot)) {
