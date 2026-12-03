@@ -27,6 +27,9 @@
 | T-AI-002 | REQ-AI-002 | 근거 있는/없는 질문 혼합 | 근거 표시 또는 명시적 유보 |
 | T-AI-003 | REQ-AI-003 | 프롬프트로 릴리스 요청 | 쓰기 미수행, 정책 거부 감사 |
 | T-INT-002 | REQ-INT-002 | 중복·역순·대상 장애 이벤트 | 중복 반영 0, DLQ·재처리·대사 가능 |
+| T-INT-003 | REQ-INT-002 | 동일 ProductReleased 이벤트 재전달 | 모의 ERP/MES 대상별 기록 각 1건, payload 해시 일치 |
+| T-SSO-001 | Gate 01 | Chrome에서 OIDC PKCE 로그인·callback·로그아웃 | S256 challenge, state 일치, authorization-code 교환, 세션 토큰 저장·로그아웃 삭제. 로컬 모의 IdP와 실제 Keycloak 결과를 구분 |
+| T-SSO-002 | Gate 01 | API Bearer 토큰·역할·issuer/audience 검사 | 토큰 누락·잘못된 issuer/audience는 401, 허용 역할은 2xx, 불허 역할은 403. 테스트 키 증거와 실제 Keycloak 토큰 증거를 분리 |
 | T-MIG-001 | REQ-MIG-001 | 모의이관 후 원본 대사 | 건수·체크섬 100%, 필드 99.9% 이상 |
 | T-OPS-001 | REQ-OPS-001 | DB·노드·센터 장애 주입 | RPO 5분, RTO 30분 이내 |
 
