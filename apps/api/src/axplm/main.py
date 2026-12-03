@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -24,6 +25,8 @@ from .models import (
     EngineeringChange,
     FileUploadSession,
     FileVersion,
+    IntegrationDelivery,
+    OutboxEvent,
     ObjectRelation,
     PartMaster,
     PartRevision,
@@ -711,6 +714,84 @@ def post_file_upload_session(
     return rendered
 
 
+@app.put(
+    "/api/v1/file-upload-sessions/{upload_session_id}/content",
+    status_code=202,
+    tags=["documents"],
+)
+async def put_file_upload_content(
+    upload_session_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality")),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> dict:
+    upload = db.get(FileUploadSession, upload_session_id)
+    if upload is None:
+        raise DomainError(
+            "UPLOAD_SESSION_NOT_FOUND", "Upload session was not found", status_code=404
+        )
+    revision = get_document_revision_or_404(db, upload.document_revision_id)
+    enforce_document_scope(principal, revision.document)
+    if revision.state == "Released":
+        raise DomainError(
+            "RELEASED_DOCUMENT_IMMUTABLE",
+            "Released document revision cannot accept files",
+            status_code=409,
+        )
+    if upload.created_by != principal.user_id and "admin" not in principal.roles:
+        raise DomainError(
+            "UPLOAD_SESSION_FORBIDDEN", "Upload session belongs to another user", status_code=403
+        )
+    if upload.status != "AWAITING_UPLOAD":
+        raise DomainError(
+            "UPLOAD_SESSION_FINALIZED", "Upload session is already finalized", status_code=409
+        )
+    expires_at = (
+        upload.expires_at.replace(tzinfo=UTC)
+        if upload.expires_at.tzinfo is None
+        else upload.expires_at
+    )
+    if expires_at <= datetime.now(UTC):
+        raise DomainError("UPLOAD_SESSION_EXPIRED", "Upload session has expired", status_code=410)
+    if upload.expected_size_bytes > 100 * 1024 * 1024:
+        raise DomainError("UPLOAD_TOO_LARGE", "Maximum API upload size is 100 MB", status_code=413)
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            declared_length = int(content_length)
+        except ValueError as exc:
+            raise DomainError(
+                "INVALID_CONTENT_LENGTH", "Content-Length must be an integer", status_code=400
+            ) from exc
+        if declared_length != upload.expected_size_bytes:
+            raise DomainError(
+                "UPLOAD_SIZE_MISMATCH",
+                "Content length differs from the declared size",
+                status_code=422,
+            )
+    content_buffer = bytearray()
+    async for chunk in request.stream():
+        content_buffer.extend(chunk)
+        if len(content_buffer) > upload.expected_size_bytes:
+            raise DomainError(
+                "UPLOAD_SIZE_MISMATCH", "Uploaded size exceeds the declared size", status_code=422
+            )
+    content = bytes(content_buffer)
+    if len(content) != upload.expected_size_bytes:
+        raise DomainError(
+            "UPLOAD_SIZE_MISMATCH", "Uploaded size differs from the declared size", status_code=422
+        )
+    if hashlib.sha256(content).hexdigest() != upload.expected_sha256:
+        raise DomainError(
+            "UPLOAD_CHECKSUM_MISMATCH",
+            "Uploaded checksum differs from the declared SHA-256",
+            status_code=422,
+        )
+    storage.put_object(upload.object_key, content, upload.content_type)
+    return {"id": upload.id, "status": "AWAITING_SCAN", "size_bytes": len(content)}
+
+
 @app.get(
     "/api/v1/file-upload-sessions/pending",
     response_model=list[FileUploadRead],
@@ -729,6 +810,30 @@ def list_pending_file_upload_sessions(
             .limit(limit)
         ).all()
     )
+
+
+@app.get(
+    "/api/v1/file-upload-sessions/{upload_session_id}",
+    response_model=FileUploadRead,
+    tags=["documents"],
+)
+def get_file_upload_session(
+    upload_session_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> FileUploadSession:
+    upload = db.get(FileUploadSession, upload_session_id)
+    if upload is None:
+        raise DomainError(
+            "UPLOAD_SESSION_NOT_FOUND", "Upload session was not found", status_code=404
+        )
+    revision = get_document_revision_or_404(db, upload.document_revision_id)
+    enforce_document_scope(principal, revision.document)
+    if upload.created_by != principal.user_id and "admin" not in principal.roles:
+        raise DomainError(
+            "UPLOAD_SESSION_FORBIDDEN", "Upload session belongs to another user", status_code=403
+        )
+    return upload
 
 
 @app.post(
@@ -1147,6 +1252,8 @@ def get_digital_thread(
 def search_parts(
     q: str = Query(min_length=2, max_length=200),
     limit: int = Query(default=25, ge=1, le=100),
+    object_type: str | None = Query(default=None, pattern=r"^(PartMaster|Document)$"),
+    classification: str | None = Query(default=None, min_length=1, max_length=50),
     db: Session = Depends(get_db),
     principal: Principal = Depends(get_principal),
     search_backend: OpenSearchBackend | None = Depends(get_search_backend),
@@ -1178,6 +1285,8 @@ def search_parts(
                 q,
                 site_ids=None if "admin" in principal.roles else set(principal.site_ids),
                 project_ids=None if "admin" in principal.roles else set(principal.project_ids),
+                object_type=object_type,
+                classification=classification,
                 limit=limit * 2,
             )
             items = []
@@ -1220,6 +1329,10 @@ def search_parts(
         .order_by(PartMaster.part_number)
         .limit(limit)
     )
+    if object_type == "Document":
+        part_statement = part_statement.where(false())
+    if classification is not None:
+        part_statement = part_statement.where(PartMaster.classification == classification)
     document_statement = (
         select(Document)
         .where(
@@ -1231,6 +1344,10 @@ def search_parts(
         .order_by(Document.document_number)
         .limit(limit)
     )
+    if object_type == "PartMaster":
+        document_statement = document_statement.where(false())
+    if classification is not None:
+        document_statement = document_statement.where(Document.classification == classification)
     if "admin" not in principal.roles:
         part_statement = (
             part_statement.where(PartMaster.site_id.in_(principal.site_ids))
@@ -1279,7 +1396,13 @@ def create_saved_search(
     principal: Principal = Depends(get_principal),
 ) -> SavedSearch:
     saved = SavedSearch(
-        owner_id=principal.user_id, name=payload.name.strip(), query=payload.query.strip()
+        owner_id=principal.user_id,
+        name=payload.name.strip(),
+        query=payload.query.strip(),
+        filters={
+            "object_type": payload.filters.get("object_type"),
+            "classification": payload.filters.get("classification"),
+        },
     )
     db.add(saved)
     try:
@@ -1325,6 +1448,64 @@ def get_audit_events(
     if entity_id:
         statement = statement.where(AuditEvent.entity_id == entity_id)
     return db.scalars(statement).all()
+
+
+@app.get("/api/v1/integrations/reconciliation", tags=["integrations"])
+def get_integration_reconciliation(
+    db: Session = Depends(get_db),
+    _: Principal = Depends(require_any_role("admin", "auditor")),
+) -> dict:
+    release_events = db.scalars(
+        select(OutboxEvent)
+        .where(OutboxEvent.event_type == "com.axplm.product.released.v1")
+        .order_by(OutboxEvent.created_at.desc())
+    ).all()
+    rows = db.execute(
+        select(
+            IntegrationDelivery.event_id,
+            IntegrationDelivery.event_type,
+            IntegrationDelivery.target_system,
+            IntegrationDelivery.status,
+            IntegrationDelivery.payload_hash,
+            IntegrationDelivery.received_at,
+        ).order_by(IntegrationDelivery.received_at.desc())
+    ).all()
+    targets: dict[str, dict] = {}
+    for row in rows:
+        item = targets.setdefault(
+            row.event_id,
+            {
+                "event_id": row.event_id,
+                "event_type": row.event_type,
+                "payload_hash": row.payload_hash,
+                "targets": {},
+                "received_at": row.received_at,
+            },
+        )
+        item["targets"][row.target_system] = row.status
+    for event in release_events:
+        targets.setdefault(
+            event.id,
+            {
+                "event_id": event.id,
+                "event_type": event.event_type,
+                "payload_hash": None,
+                "targets": {},
+                "received_at": event.created_at,
+            },
+        )
+    deliveries = list(targets.values())
+    for item in deliveries:
+        item["reconciled"] = (
+            item["targets"].get("ERP") == "APPLIED" and item["targets"].get("MES") == "APPLIED"
+        )
+    return {
+        "delivery_count": len(rows),
+        "event_count": len(deliveries),
+        "reconciled_count": sum(1 for item in deliveries if item["reconciled"]),
+        "pending_count": sum(1 for item in deliveries if not item["reconciled"]),
+        "items": deliveries,
+    }
 
 
 @app.post("/api/v1/ai/query", response_model=AiAnswer, tags=["ai"])

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import timedelta
 from functools import lru_cache
+from io import BytesIO
 from typing import Protocol
 
 from minio import Minio
@@ -15,6 +16,8 @@ class ObjectStorage(Protocol):
     def presigned_put(self, object_key: str, expires: timedelta) -> str: ...
 
     def ensure_bucket(self) -> None: ...
+
+    def put_object(self, object_key: str, content: bytes, content_type: str) -> None: ...
 
     def iter_object(self, object_key: str) -> Iterable[bytes]: ...
 
@@ -40,6 +43,15 @@ class MinioObjectStorage:
     def ensure_bucket(self) -> None:
         if not self.client.bucket_exists(self.bucket):
             self.client.make_bucket(self.bucket)
+
+    def put_object(self, object_key: str, content: bytes, content_type: str) -> None:
+        self.client.put_object(
+            self.bucket,
+            object_key,
+            BytesIO(content),
+            length=len(content),
+            content_type=content_type,
+        )
 
     def iter_object(self, object_key: str) -> Iterable[bytes]:
         response = self.client.get_object(self.bucket, object_key)
