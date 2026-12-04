@@ -1372,6 +1372,9 @@ def search_parts(
                     Document.project_id.in_(principal.project_ids),
                 )
             )
+        else:
+            part_statement = part_statement.where(PartMaster.project_id.is_(None))
+            document_statement = document_statement.where(Document.project_id.is_(None))
     records = [*db.scalars(part_statement).all(), *db.scalars(document_statement).all()]
     return {"items": [render(record) for record in records[:limit]], "mode": search_mode}
 

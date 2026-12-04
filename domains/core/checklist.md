@@ -126,3 +126,12 @@
 - [x] MES 기준 헤더·좌측 메뉴·업무 캔버스·KPI 카드 적용.
 - [x] PLM 제품·Revision 업무 흐름 유지 확인.
 - [x] 타입검사·빌드·로컬 화면 확인과 결과 기록.
+
+## 2026-12-04 B-06 R9 project 검색 범위
+
+- [x] AX-EP Project_document 공통 기준(ADR-002·004·006·017·021·022) 확인 및 PLM AGENTS 반영.
+- [x] project_ids 없는 사용자의 DB 검색 누출을 회귀시험으로 재현(기존 검색 대상에서 project part 반환).
+- [x] DB 검색 fallback을 상세조회와 같은 project 범위로 제한(parts·documents).
+- [x] 검색 회귀시험 통과(5 passed).
+- [x] API 전체 31개 시험 통과. B-03은 필요한 QMS PostgreSQL·Mock IdP 실행 전제 확인; A-PC hold 범위는 재기동하지 않고 기존 7/7 결과 유지.
+- [x] 최종 diff 검토: 검색 fallback 외 동작 변경 없이 최소 SQL 조건 2개와 회귀시험만 포함. Ruff format·검색 테스트 lint·diff 검사 통과.

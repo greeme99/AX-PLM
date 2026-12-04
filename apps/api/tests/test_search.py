@@ -79,6 +79,67 @@ def test_search_revalidates_opensearch_hits_against_database_scope(client, admin
     assert [item["number"] for item in response.json()["items"]] == ["SEARCH-A"]
 
 
+def test_database_search_excludes_project_records_without_project_scope(client, admin_headers):
+    site = client.post(
+        "/api/v1/sites", headers=admin_headers, json={"code": "SP", "name": "Search Site"}
+    ).json()
+
+    def create_part(number, project_id=None):
+        return client.post(
+            "/api/v1/parts",
+            headers=admin_headers,
+            json={
+                "part_number": number,
+                "name": "Scoped search sample",
+                "classification": "PCB",
+                "site_id": site["id"],
+                "project_id": project_id,
+            },
+        ).json()
+
+    visible = create_part("SCOPE-PUBLIC")
+    hidden = create_part("SCOPE-PROJECT", "PROJECT-A")
+    visible_document = client.post(
+        "/api/v1/documents",
+        headers=admin_headers,
+        json={
+            "document_number": "DOC-PUBLIC",
+            "title": "Scoped document sample",
+            "classification": "SPECIFICATION",
+            "site_id": site["id"],
+        },
+    ).json()
+    hidden_document = client.post(
+        "/api/v1/documents",
+        headers=admin_headers,
+        json={
+            "document_number": "DOC-PROJECT",
+            "title": "Scoped document sample",
+            "classification": "SPECIFICATION",
+            "site_id": site["id"],
+            "project_id": "PROJECT-A",
+        },
+    ).json()
+    scoped_headers = {
+        "X-User-ID": "site-user",
+        "X-Roles": "designer",
+        "X-Site-IDs": site["id"],
+    }
+
+    assert client.get(f"/api/v1/parts/{hidden['id']}", headers=scoped_headers).status_code == 404
+    assert (
+        client.get(f"/api/v1/documents/{hidden_document['id']}", headers=scoped_headers).status_code
+        == 404
+    )
+    response = client.get("/api/v1/search?q=Scoped", headers=scoped_headers)
+
+    assert response.status_code == 200
+    assert [(item["object_type"], item["number"]) for item in response.json()["items"]] == [
+        ("PartMaster", visible["part_number"]),
+        ("Document", visible_document["document_number"]),
+    ]
+
+
 def test_search_degrades_to_database_and_includes_documents(client, admin_headers):
     document = client.post(
         "/api/v1/documents",
