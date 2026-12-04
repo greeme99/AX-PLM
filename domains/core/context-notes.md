@@ -176,7 +176,7 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 
 ### 2026-07-20 · 개발 기간 공통 자격증명 통일 (사용자 지시)
 
-개발 완료 시까지 전 시스템 계정을 user id `greeme`, password `moon4606`으로 통일한다. 값은 `AX-Platform/platform/.env.dev`에서만 관리하고 소스에 직접 적지 않는다. 루트 `.gitignore`로 `.env*`를 저장소에서 제외했다. PLM DB·서비스 접속 정보도 동일 계정으로 맞춘다.
+개발 완료 시까지 전 시스템 계정을 user id `greeme`, password `<AX_TEMP_PASSWORD, .env.dev 참조>`으로 통일한다. 값은 `AX-Platform/platform/.env.dev`에서만 관리하고 소스에 직접 적지 않는다. 루트 `.gitignore`로 `.env*`를 저장소에서 제외했다. PLM DB·서비스 접속 정보도 동일 계정으로 맞춘다.
 
 ## 2026-07-21. ADR-020 계약 정리 착수
 
@@ -279,3 +279,53 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - PLM Web에 2단 네이비 헤더, PLM 좌측 업무 메뉴, 밝은 캔버스와 상태 KPI 카드 스타일을 적용했다. 제품·Revision API와 브라우저 세션 토큰 보관 방식은 변경하지 않았다.
 - `pnpm --filter @ax/plm-web typecheck`, 프로덕션 빌드, Learning Loop, 포트 3001 렌더링을 확인했다. Ponytail 검토 결과 신규 의존성·공용 추상화 없이 기존 앱 범위만 바꾼 최소 변경이므로 `Lean already. Ship.`으로 판정했다.
 - 이번 PLM 변경은 Web 레이아웃·CSS에 한정한다. API 프록시, 제품·Revision 업무, OIDC 토큰 세션 보관, Event·DB·도메인 계약은 변경하지 않는다.
+
+## 2026-12-02 Checklist 증거 대조
+
+- `domains/core/checklist.md`의 W3-4 잔여 인증·무우회 재관통 항목을 `w3-4-runtime-support-findings.md`의 R1-3 교차재현 기록(PASS 35 · FAIL 0 · SKIP 0)과 대조해 종료 처리했다.
+- W3-3에서 이월된 Claude 합동 스크립트의 멱등 Key·분리 OIDC Token 및 후속 무우회 재실행 항목도 동일 R1-3 증거가 충족해 종료 처리했다.
+- R-2 실제 릴리즈 Outbox 위임 증거 항목을 본 문서의 2026-07-26 P-B6 제3자 재현(PASS 35 · D-PASS 8 · D-FAIL 0)과 대조해 종료 처리했다.
+- Claude 소유 Archive A-2 중복 및 A-5 미등록 타입 smoke 증거는 아직 없어 미완료로 유지했다.
+- 이번 증분은 기존 승인 증거와 체크리스트 표기만 정합화했으며 코드, 실행 중 서비스, 외부 시스템은 변경하지 않았다.
+
+## 2026-12-02 1차 릴리스 게이트 01 재실행
+
+- 일반 셸 프로세스 생성은 `CreateProcessWithLogonW failed: 1385`로 실패했으며, 승인된 실행 경로에서는 명령 실행이 가능했다.
+- API 가상환경의 editable 설치가 이동 전 `C:\Users\harry.kim\Downloads\Workspace\AX-PLM\apps\api`를 가리켜 pytest 수집이 실패했다. `pip install --no-deps -e apps\api`로 현재 체크아웃 경로를 반영했다.
+- 격리 SQLite Chrome 업무 흐름 19개, API 시험 25개, Web 시험 5개를 통과했다. Web TypeScript 검사와 프로덕션 빌드도 통과했다.
+- Docker CLI가 없어 Compose 구성요소 통합시험은 실행하지 않았다. 실제 Keycloak 토큰을 이용한 API 권한·거부 흐름과 Chrome 로그인도 미검증이며 게이트는 미통과로 유지한다.
+- 필수 상위 표준 문서 `Project_document/05_통합개발계획서_Enterprise_Digital_Platform_v1.md`, `06_Platform_Standard_ADR_v1.md`는 현재 인접 `Project_document` 폴더에서 찾지 못했다. 또한 프로젝트 AGENTS의 NestJS·Prisma 기준과 현재 FastAPI·SQLAlchemy 구현이 달라, 백엔드 인증 증분 전에 기준 확인이 필요하다.
+
+## 2026-12-03 Docker-free OIDC 검증
+
+- `apps/api/tests/test_auth.py`에 실제 FastAPI 보호 경로의 Bearer 필수, RS256 서명, issuer/audience, 허용·거부 역할 검증 5개 케이스를 추가했다. JWKS 키 조회만 테스트 키로 대체했으며 실제 Keycloak 토큰 검증은 아니다.
+- `apps/web/src/auth.test.ts`에 callback state 불일치 정리와 authorization-code 교환·세션 보관 2개 케이스를 추가했다. token endpoint는 시험 fetch로 대체했으며 Chrome SSO 관통은 아니다.
+- API 전체 30개, Web 전체 7개 시험, Web TypeScript 검사와 프로덕션 빌드가 통과했다.
+- `scripts/e2e-browser.mjs`를 로컬 OIDC 모의 제공자로 실행해 PKCE S256 시작·검증, callback, token session, 전체 PLM Chrome 업무 흐름과 로그아웃 27개 확인을 통과했다. API readiness 대기시간을 60초로 늘려 느린 임시 기동을 허용한다.
+- 사용자가 Docker 영역을 보류하도록 지시해 Compose 검증은 실행하지 않았다. 로컬 `8081`의 Keycloak discovery 경로는 403을 반환했다.
+
+## 2026-12-03 PLM–QMS 기준정보 협의 요청 (Claude 결정 대기)
+
+- 역할: Claude가 QMS와 교차 시스템의 Main 설계·통합 책임을 맡고, Codex는 PLM 구현과 연계·관통 시험을 지원한다. QMS 및 AX-Platform 소유 코드는 수정하지 않는다.
+- QMS 기준선은 제품·Revision을 PLM 원본으로 두고 QMS가 검사기준·검사결과·부적합·CAPA를 소유한다. QMS 품질 API는 `productId`, `productRevisionId` UUID와 `companyCode`를 참조한다.
+- 현재 QMS PLM 클라이언트는 서비스 토큰으로 제품 검색·상세·Revision을 조회하고 `companyCode`, 제품 상태, Revision 소속을 확인한다. 기대하는 경로는 `{PLM_API_BASE_URL}/products?q=...&size=20`, `/products/{id}`, `/revisions/{id}`이다.
+- 현재 PLM OpenAPI는 `/api/v1/parts`, `/api/v1/parts/{part_id}`, `/api/v1/revisions/{revision_id}`와 `part_number`, `name`, `site_id`, `project_id`, `part_master_id`, `revision`, `state`를 제공한다. 확인한 계약에는 QMS가 기대하는 `/products` 경로와 `companyCode` 필드가 없다. 양쪽 계약의 차이를 Claude가 조정하기 전에는 새 I/F를 구현하지 않는다.
+- Claude 협의 결정: 공통 회사/사업장 식별자와 QMS `companyCode` 대응, 제품·Revision의 정본 ID·명칭·상태 필드, QMS가 참조할 수 있는 Revision 상태, 조회 API와 Event 중 연계 방식, 서비스 계정 권한 및 장애 시 쓰기 정책.
+- 별도 Claude 연락 채널이나 문서 위치 제안은 현재 작업공간에서 찾지 못했다. 우선 기존 승인·계약 기록 위치인 이 `domains/core/context-notes.md`에 요청을 남겼으며, Claude가 선호 연락 문서 형식과 지정 위치를 제안하면 그 방식을 따른다. 이 메모는 설계 승인이나 계약 변경이 아니다.
+
+## 2026-12-03 A-PC → B-PC 인계
+
+- A-PC의 보안망 제한으로 보류한 실제 구성요소·Keycloak 검증과 Claude 결정 대기 항목을 분리해 `docs/reports/pc-a-pc-b-handoff-guide.md`에 기록했다.
+- B-PC는 PLM-06 기준에서 별도 브랜치를 만들고, 실제 Keycloak·Docker 가능 여부를 확인한 뒤 보류 검증을 인계받는다. QMS 및 Platform 소유 파일은 수정하지 않는다.
+
+## 2026-12-03 Mother 모듈 이름 변경 인계
+
+- 정식 Mother 모듈과 GitHub 저장소 이름은 `AX-EP`다.
+- A-PC 체크아웃 경로·원격·활성 참조 변경은 Claude가 진행 중이므로 Codex는 같은 이름 변경을 중복 수정하지 않는다.
+- B-PC는 Claude가 갱신한 경로와 원격을 기준으로 별도 브랜치에서 소스·지침·설정·개발 스크립트의 경로와 하드코딩 참조를 정리한다. PLM-01~PLM-06 역사 스냅샷의 보존 여부는 Claude 기준을 따른다.
+
+## 2026-12-03 Claude 회신 — 협업 위치 확정·계약 조율안·승계 시작
+- 연락 위치(사용자 승인): `AX-EP/collab/qms-plm/`. 이후 협의는 그 폴더에 쓰고 여기에는 결론과 링크만 둔다.
+- 계약 불일치 조율: `collab/qms-plm/decisions/DEC-QP-001-master-data-interface.md`(DRAFT). 1단계는 QMS가 PLM 기존 계약에 맞추며 PLM 코드 변경 없음.
+- Codex 비가동 승계: `collab/qms-plm/handoff/2026-12-03-codex-to-claude.md`. Claude는 `claude/<보드ID>` 브랜치만 사용, 기존 미커밋 파일 미변경.
+

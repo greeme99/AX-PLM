@@ -2,8 +2,8 @@
 setlocal EnableExtensions
 
 set "AXPLM_ROOT=%~dp0"
-set "AXPLM_API_DIR=%AXPLM_ROOT%apps/api"
-set "AXPLM_WEB_DIR=%AXPLM_ROOT%apps/web"
+set "AXPLM_API_DIR=%AXPLM_ROOT%apps\api"
+set "AXPLM_WEB_DIR=%AXPLM_ROOT%apps\web"
 set "AXPLM_PYTHON=%AXPLM_API_DIR%\.venv\Scripts\python.exe"
 set "AXPLM_URL=http://127.0.0.1:5173"
 set "AXPLM_CHROME=C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -28,7 +28,7 @@ if errorlevel 1 (
 powershell -NoProfile -Command "if (Test-NetConnection 127.0.0.1 -Port 8000 -InformationLevel Quiet) { exit 0 } else { exit 1 }" >nul 2>nul
 if errorlevel 1 (
   echo [AX-PLM] Starting API at http://127.0.0.1:8000 ...
-  start "AX-PLM API" /min cmd.exe /k call "%AXPLM_ROOT%scripts/run-api-dev.bat"
+  start "AX-PLM API" /min cmd.exe /k call "%AXPLM_ROOT%scripts\run-api-dev.bat"
 ) else (
   echo [AX-PLM] API port 8000 is already running.
 )
@@ -53,7 +53,7 @@ if not exist "%AXPLM_WEB_DIR%\node_modules\.bin\vite.cmd" (
 powershell -NoProfile -Command "if (Test-NetConnection 127.0.0.1 -Port 5173 -InformationLevel Quiet) { exit 0 } else { exit 1 }" >nul 2>nul
 if errorlevel 1 (
   echo [AX-PLM] Starting Web at %AXPLM_URL% ...
-  start "AX-PLM Web" /min cmd.exe /k call "%AXPLM_ROOT%scripts/run-web-dev.bat"
+  start "AX-PLM Web" /min cmd.exe /k call "%AXPLM_ROOT%scripts\run-web-dev.bat"
 ) else (
   echo [AX-PLM] Web port 5173 is already running.
 )

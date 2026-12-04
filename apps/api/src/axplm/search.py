@@ -99,6 +99,8 @@ class OpenSearchBackend:
         *,
         site_ids: set[str] | None,
         project_ids: set[str] | None,
+        object_type: str | None = None,
+        classification: str | None = None,
         limit: int,
     ) -> list[SearchHit]:
         filters: list[dict] = []
@@ -118,6 +120,10 @@ class OpenSearchBackend:
                     }
                 }
             )
+        if object_type is not None:
+            filters.append({"term": {"object_type": object_type}})
+        if classification is not None:
+            filters.append({"term": {"classification": classification}})
         payload = {
             "size": limit,
             "_source": ["object_type", "object_id"],

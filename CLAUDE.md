@@ -1,3 +1,8 @@
+## [ACTIVE_RULES_INDEX]
+- Cost Engineering: 토큰·컨텍스트 효율 우선(상세는 워크스페이스 `../CLAUDE.md` [COST_ENGINEERING_RULES])
+- 필수 스킬: grill-me, Ponytail, Caveman, Handoff · `cost-engineering`은 명시 호출 시만, `goal`은 대규모 설계 초기 외 금지
+- 과다 compact 금지(요청 또는 실사용 70% 이상일 때만 제안) · 승인 없는 파일 수정·설정 변경·패키지 설치 금지 · 온디맨드 로딩 우선
+
 # CLAUDE.md (AX-PLM)
 
 이 프로젝트의 스택별 규칙. 상위 워크스페이스 CLAUDE.md와 하위 Agent CLAUDE.md가 자동 병합됨.

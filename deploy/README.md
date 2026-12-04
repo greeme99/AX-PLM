@@ -18,6 +18,8 @@ Docker Engine과 Compose가 있는 Windows PowerShell 환경에서 저장소 루
 
 현재 시험 스크립트의 통과 기록은 없으며, 인증은 Keycloak 연결까지만 확인합니다. 완료 기준과 남은 OIDC 검증은 [게이트 01 문서](../docs/release-gates/01-component-integration.md)를 참조합니다.
 
+개발 Compose의 `mock-integration-adapter`는 `com.axplm.product.released.v1` 이벤트를 소비해 ERP·MES 모의 대상별 적용 기록을 저장합니다. `GET /api/v1/integrations/reconciliation`은 관리자·감사자에게 이벤트별 두 대상의 반영 여부와 동일 payload 해시를 제공합니다. 이 모의 기록은 실제 ERP/MES 연결이나 외부 업무 데이터 반영을 의미하지 않습니다.
+
 ## 운영 필수 차이
 
 - API 인증을 `oidc`로 설정하고 개발 헤더를 차단합니다.

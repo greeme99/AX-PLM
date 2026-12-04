@@ -2,7 +2,7 @@
 
 - 기준일: 2026-12-01
 - 현재 단계: 20주 수직 슬라이스에서 P0 제품 작업공간 확장
-- 검증 결과: Web TypeScript·Vite 빌드 성공, 화면 시험 5개 통과, API 자동시험 25개 통과. Chrome 업무 흐름 19개 확인 통과(SQLite 개발 API). 실제 PostgreSQL 등 구성요소 통합시험은 실행 전
+- 검증 결과: Web TypeScript·Vite 빌드 성공, 화면 시험 5개 통과, API 자동시험 25개 통과. 2026-12-01 재개 시 Chrome 업무 흐름 19개 확인 통과(SQLite 개발 API). Docker 실행 환경 부재로 실제 PostgreSQL 등 구성요소 통합시험은 미실행
 - 현재 우선 작업: [1차 릴리스 게이트 01 · 실제 구성요소 통합](release-gates/01-component-integration.md)
 
 ## 완료된 기반
@@ -32,6 +32,10 @@
 - OpenSearch 사전 ACL 필터와 PostgreSQL 권한 재검증, 장애 시 DB 메타데이터 검색 강등
 - 개인 저장 검색 생성·조회·삭제 API와 검색 화면의 저장·재실행·삭제 동작
 - 사용자별 저장 검색 생성·조회·삭제 API와 검색 화면의 저장·재실행·삭제 연결
+- 통합검색 유형·분류 필터를 OpenSearch/DB 검색과 URL·저장 검색에 연결, PostgreSQL 마이그레이션 0009 추가
+- 품목 Digital Thread 문서 탭에서 문서 리비전별 파일 버전, 크기, SHA-256 일부와 ClamAV 검사 결과 조회
+- 문서 리비전 파일 업로드를 위한 소유자·ACL·세션 만료·릴리스 불변·크기·SHA-256 검증 API와 파일 검사 상태 확인 연결
+- 승인 릴리스 이벤트를 받는 모의 ERP/MES 소비자, 이벤트·대상별 중복 방지 기록과 대사 요약 API
 - BOM 정전개 API의 `as_of` 기준 효력일 필터와 응답 내 라인별 효력 시작·종료 표시
 - BOM 대체품 그룹 및 우선순위 저장·정전개 표시를 위한 스키마와 DB 마이그레이션
 - BOM 기준선 목록 조회와 Find Number 기반 Redline 비교·품목 화면 UI 연결, 대체품 그룹·우선순위 및 사람이 읽을 수 있는 품목번호/리비전 표시
@@ -42,7 +46,7 @@
 - MinIO Object Lock·버전 정책과 실제 MinIO/ClamAV 통합시험
 - OpenSearch·NATS 색인 워커의 실제 Compose 통합시험과 고급 조건 필터
 - vLLM RAG, 근거 인용, 골든셋 평가 파이프라인
-- 실제 NATS JetStream 통합시험, ERP/MES 모의 어댑터와 대사
+- 실제 NATS JetStream 통합시험, 외부 ERP/MES 연결·오류 재처리 및 업무 필드 대사
 - 문서 파일·공유폴더 이관과 MinIO 체크섬 대사
 - AD Federation·MFA·비상계정의 실제 Keycloak 통합 시험
 - PostgreSQL·MinIO·NATS·OpenSearch 통합시험과 RKE2 HA/DR 구성

@@ -412,6 +412,7 @@ class SearchRead(BaseModel):
 class SavedSearchCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     query: str = Field(min_length=2, max_length=200)
+    filters: dict[str, str | None] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def nonblank_values(self):
@@ -425,6 +426,7 @@ class SavedSearchRead(OrmModel):
     owner_id: str
     name: str
     query: str
+    filters: dict[str, str | None]
     created_at: datetime
 
 

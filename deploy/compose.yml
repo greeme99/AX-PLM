@@ -178,6 +178,22 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  mock-integration-adapter:
+    build:
+      context: ../apps/api
+    command: ["python", "-m", "axplm.integration_adapter"]
+    environment:
+      AXPLM_ENVIRONMENT: development
+      AXPLM_DATABASE_URL: postgresql+psycopg://axplm:${POSTGRES_PASSWORD:-change-me}@postgres:5432/axplm
+      AXPLM_AUTO_CREATE_SCHEMA: "false"
+      AXPLM_NATS_URL: nats://nats:4222
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    networks: [backend]
+
   file-scanner:
     build:
       context: ../apps/api

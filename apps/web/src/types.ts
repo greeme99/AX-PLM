@@ -118,6 +118,29 @@ export interface RelatedDocument {
   state: string;
 }
 
+export interface DocumentFileVersion {
+  id: string;
+  document_revision_id: string;
+  upload_session_id: string | null;
+  version: number;
+  file_name: string;
+  object_key: string;
+  sha256: string;
+  size_bytes: number;
+  content_type: string;
+  scan_status: 'CLEAN' | 'INFECTED' | 'ERROR';
+  created_at: string;
+  created_by: string;
+}
+
+export interface FileUploadSession {
+  id: string;
+  file_name: string;
+  status: 'AWAITING_UPLOAD' | 'CLEAN' | 'INFECTED' | 'ERROR' | 'EXPIRED';
+  error: string | null;
+  expires_at: string;
+}
+
 export interface AuditEvent {
   id: string;
   actor: string;
@@ -155,7 +178,13 @@ export interface SavedSearch {
   owner_id: string;
   name: string;
   query: string;
+  filters: SearchFilters;
   created_at: string;
+}
+
+export interface SearchFilters {
+  object_type?: 'PartMaster' | 'Document' | '';
+  classification?: string;
 }
 
 export interface BomRedlineItem {
@@ -179,4 +208,21 @@ export interface BomBaseline {
   eco_id: string;
   checksum: string;
   created_at: string;
+}
+
+export interface IntegrationReconciliationItem {
+  event_id: string;
+  event_type: string;
+  payload_hash: string | null;
+  targets: Partial<Record<'ERP' | 'MES', string>>;
+  received_at: string;
+  reconciled: boolean;
+}
+
+export interface IntegrationReconciliation {
+  delivery_count: number;
+  event_count: number;
+  reconciled_count: number;
+  pending_count: number;
+  items: IntegrationReconciliationItem[];
 }

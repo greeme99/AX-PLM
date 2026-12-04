@@ -4,6 +4,7 @@ import { type AuthUser, initializeAuth, login, logout } from './auth';
 import { ChangesPage } from './pages/ChangesPage';
 import { ChangeWorkspace } from './pages/ChangeWorkspace';
 import { DashboardPage } from './pages/DashboardPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
 import { PartWorkspace } from './pages/PartWorkspace';
 import { ProductsPage } from './pages/ProductsPage';
 import { SearchPage } from './pages/SearchPage';
@@ -72,7 +73,8 @@ export default function WorkspaceApp() {
   else if (changeMatch) page = <ChangeWorkspace changeId={changeMatch[1]} navigate={navigate} />;
   else if (pathname === '/products') page = <ProductsPage key={route} navigate={navigate} />;
   else if (pathname === '/changes') page = <ChangesPage navigate={navigate} />;
-  else if (pathname === '/search') page = <SearchPage key={route} query={new URLSearchParams(route.split('?')[1] ?? '').get('q') ?? ''} navigate={navigate} />;
+  else if (pathname === '/search') { const params = new URLSearchParams(route.split('?')[1] ?? ''); page = <SearchPage key={route} query={params.get('q') ?? ''} filters={{ object_type: (params.get('object_type') as 'PartMaster' | 'Document' | null) ?? '', classification: params.get('classification') ?? '' }} navigate={navigate} />; }
+  else if (pathname === '/integrations') page = <IntegrationsPage />;
   else if (pathname === '/') page = <DashboardPage navigate={navigate} />;
   else page = <PlaceholderPage title={navigation.find((item) => item.path === activePath)?.label ?? '작업공간'} />;
   const submitSearch = (event: FormEvent) => { event.preventDefault(); if (globalQuery.trim().length >= 2) navigate(`/search?q=${encodeURIComponent(globalQuery.trim())}`); };
