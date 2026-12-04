@@ -42,9 +42,11 @@
 
 ## AX-EP 공통 엔지니어링 규칙 보완
 
-- 비단순 변경은 목표·범위·완료 검증을 먼저 정하고, `checklist.md`와 `context-notes.md`를 함께 관리한다. 구현은 최소 변경으로 하고 완료 전 diff 검토와 관련 검증을 수행한다.
-- 보안 변경은 입력 신뢰 경계와 인증·인가를 각각 확인하고, 시크릿·개인정보를 읽거나 출력·로그·메모리에 남기지 않는다. 보안 변경은 보안 관점 검토 결과를 남긴다.
-- 현재 API 소스는 FastAPI·SQLAlchemy이며 위의 NestJS·Prisma 목표 기준과 차이가 있다. 이 기록만으로 프레임워크 전환을 시작하지 않고, 기존 구현의 좁은 수정만 수행한다. 전환 범위는 Claude와 사용자 결정 후 반영한다.
+- 공통 기준 정본은 `Project_document` 저장소의 05 통합개발계획과 06 Platform Standard ADR이다. 06은 Approved/Baselined ADR-002(NestJS + Prisma 6 + PostgreSQL), ADR-004(REST + OpenAPI 3.1, RFC 9457, Idempotency-Key, Contract-First), ADR-006(OIDC/Keycloak 공통 인증), ADR-017(PLM 소유권·경계)을 정의한다.
+- PLM은 제품·품목·EBOM·Revision·ECR/ECO 원본 소유자다. 다른 도메인 DB에 FK·직접 JOIN·Dual Write를 두지 않고 승인된 API/Event로 참조한다. `Project_document/**`는 Claude/Platform Team 소유이며 변경 요청만 남긴다.
+- 비단순 변경은 목표·범위·완료 검증을 먼저 정하고 `checklist.md`와 `context-notes.md`를 관리한다. 구현은 최소 변경으로 하고 완료 전 diff와 관련 검증을 수행한다. 관통 시험은 업무 API 경유를 확인하고 DB 직접 주입을 완료로 세지 않으며 SKIP은 PASS로 계산하지 않는다.
+- 보안 변경은 외부 입력 검증, 인증과 인가의 분리 확인, 매개변수화된 SQL·shell·template 사용을 적용한다. 시크릿·개인정보는 읽거나 출력·로그·메모리에 남기지 않는다.
+- 현재 API 런타임은 FastAPI·SQLAlchemy로 ADR-002의 승인된 NestJS·Prisma 6 목표와 다르다. 기존 런타임의 결함은 필요한 범위에서 최소 수정할 수 있지만, 신규 기능 확장이나 스택 전환은 승인된 계획 없이 추가하지 않는다.
 - 역할 충돌 시 사용자의 현재 지시와 루트 `AGENTS.md`의 Claude 주도 협업 경계를 따른다. 구형 문서의 다른 오케스트레이터 지정은 현재 역할을 바꾸지 않는다.
 
 <!-- hermes-growing-agent:start version=1.1.0 -->
