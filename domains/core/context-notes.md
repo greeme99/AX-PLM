@@ -329,3 +329,12 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - 계약 불일치 조율: `collab/qms-plm/decisions/DEC-QP-001-master-data-interface.md`(DRAFT). 1단계는 QMS가 PLM 기존 계약에 맞추며 PLM 코드 변경 없음.
 - Codex 비가동 승계: `collab/qms-plm/handoff/2026-12-03-codex-to-claude.md`. Claude는 `claude/<보드ID>` 브랜치만 사용, 기존 미커밋 파일 미변경.
 
+
+## 2026-12-04 Project_document 공통 기준 및 B-06 R9
+
+- 공통 기준 정본은 사용자가 지정한 `greeme99/Project_document` 저장소다. 읽기 체크아웃 기준은 `a86765e`(2026-11-27)이며, 06 Platform Standard ADR의 ADR-002·004·006·017·021·022 및 05 통합개발계획을 확인했다.
+- PLM AGENTS에 승인 ADR, 데이터 소유 경계, 보안 점검, 관통시험 판정 기준을 요약 반영했다. 현재 FastAPI·SQLAlchemy 런타임이 ADR-002의 NestJS·Prisma 6 목표와 다르므로 이번 수정은 기존 runtime defect로 범위를 제한하고 스택 전환은 포함하지 않는다.
+- B-06/R9 재현: project_ids 없는 비관리자 주체가 같은 site의 project part를 상세조회하면 404지만 DB 검색은 반환했다.
+- DB 검색 fallback에서 project_ids가 비어 있으면 PartMaster와 Document 모두 `project_id IS NULL`로 제한했다. project scope가 있는 사용자 및 관리자는 기존 동작을 유지한다.
+- 회귀시험 `apps/api/tests/test_search.py` 5개와 API 전체 31개 시험 통과. B-03 재실행은 QMS PostgreSQL·Mock IdP 실행이 필요한 것으로 확인해 A-PC에서 기동하지 않았다. 기존 B-03 7/7 결과를 유지하며 Docker·실 Keycloak 검증은 보류한다.
+- Ruff format 검사와 `test_search.py` lint 통과. 전체 `main.py` lint는 변경과 무관한 기존 import 순서 I001 1건을 보고해 이번 범위에 포함하지 않았다.
