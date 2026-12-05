@@ -16,15 +16,28 @@ const navigation = [
   { label: '관리', path: '/admin' },
 ];
 
+const BASE_PATH = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+
+function readRoute(): string {
+  let pathname = window.location.pathname;
+  if (BASE_PATH && pathname.startsWith(BASE_PATH)) {
+    pathname = pathname.slice(BASE_PATH.length) || '/';
+  }
+  return `${pathname}${window.location.search}`;
+}
+
 function useRoute() {
-  const [route, setRoute] = useState(`${window.location.pathname}${window.location.search}`);
+  const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const update = () => setRoute(`${window.location.pathname}${window.location.search}`);
+    const update = () => setRoute(readRoute());
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
   const navigate = (target: string) => {
-    window.history.pushState({}, '', target); setRoute(target); window.scrollTo({ top: 0 });
+    const normalized = target.startsWith('/') ? target : `/${target}`;
+    window.history.pushState({}, '', `${BASE_PATH}${normalized}`);
+    setRoute(normalized);
+    window.scrollTo({ top: 0 });
   };
   return { route, navigate };
 }
