@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AX-PLM 개발진척 리포트 v1.3.0 (2026-12-07)</title>
+  <style>
+    :root { --navy:#111b3d; --blue:#1976d2; --bg:#eef2f7; --card:#fff; --border:#d9e1ed; --text:#172033; --muted:#64748b; --green:#16a34a; --green-bg:#ecfdf5; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Pretendard","Noto Sans KR",system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    header { background:var(--navy); color:#fff; padding:24px 28px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }
+    header h1 { margin:0; font-size:1.5rem; }
+    header p { margin:4px 0 0; color:#cbd5e1; font-size:.9rem; }
+    .pill { background:var(--blue); padding:6px 12px; border-radius:999px; font-size:.8rem; font-weight:700; }
+    main { max-width:1200px; margin:24px auto; padding:0 20px 48px; display:grid; gap:20px; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; border-bottom:3px solid var(--blue); }
+    .kpi span { display:block; font-size:.8rem; color:var(--muted); }
+    .kpi strong { display:block; font-size:1.6rem; margin-top:6px; color:var(--navy); }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; align-items:center; justify-content:space-between; }
+    input { padding:8px 12px; border:1px solid var(--border); border-radius:6px; min-width:240px; font:inherit; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th, td { padding:10px 12px; border-bottom:1px solid var(--border); text-align:left; }
+    th { background:#f8fafc; color:var(--muted); font-size:.8rem; text-transform:uppercase; }
+    .badge { display:inline-block; padding:3px 8px; border-radius:999px; font-size:.75rem; font-weight:700; background:var(--green-bg); color:var(--green); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AX-PLM 개발진척 대시보드 · v1.3.0</h1>
+      <p>기준일: 2026-12-07 · 1~16순위 전 영역 구현·실환경 통합·성능·DR·CI/CD·UAT 패키지 완결</p>
+    </div>
+    <span class="pill">RELEASE GATE 01 PASS · 100% MVP + R1.1~R1.3</span>
+  </header>
+  <main>
+    <section class="kpis">
+      <div class="kpi"><span>Platform PLM 테스트</span><strong>64 / 64 PASS</strong></div>
+      <div class="kpi"><span>AX-PLM Web 테스트</span><strong>10 / 10 PASS</strong></div>
+      <div class="kpi"><span>실 Compose 통합</span><strong>14 / 14 PASS</strong></div>
+      <div class="kpi"><span>실 Keycloak SSO &amp; QMS</span><strong>PASS (H-03/H-08/P10)</strong></div>
+      <div class="kpi"><span>10,000라인 BOM p95</span><strong>12.88 ms</strong></div>
+      <div class="kpi"><span>실 PG DR 복구 RTO</span><strong>5 sec (15/15)</strong></div>
+    </section>
+    <section class="card">
+      <div class="toolbar">
+        <strong>모듈·순위별 완료 현황</strong>
+        <input id="filter" placeholder="모듈명 또는 키워드 검색..." />
+      </div>
+      <table>
+        <thead><tr><th>순위</th><th>영역</th><th>완료 내용</th><th>검증 증적</th><th>상태</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const data = [
+      ["1순위", "QMS↔PLM 기준정보 연계 2단계", "B-02 svc-qms-plm 시드, B-04 REQ-QP-001 회신, R2/R3(asOf)/R6 구현", "seed OK 16 · H-08 E2E 7/7 PASS", "DONE"],
+      ["2순위", "Platform PLM G2-3 ECR·ECO", "006 마이그레이션, SoD 403, 원자적 Baseline Release·Outbox 3종, plm-web 탭", "apps/plm 59→64 PASS · plm-web build", "DONE"],
+      ["3순위", "1차 릴리스 게이트 01", "PostgreSQL(0001-0010)·Keycloak·OpenSearch·NATS·MinIO·ClamAV 실기동", "run-compose-integration.sh 14/14 PASS", "DONE"],
+      ["4·6순위", "AX-PLM Web /documents·/admin·/ai", "좌측 7개 메뉴 Placeholder 0건, ACL 근거 기반 AI 질의", "apps/web 10/10 PASS · GitHub Pages", "DONE"],
+      ["5순위", "G2-4 EngineeringDocument & R4", "007 마이그레이션, DEC-QP-002 특별특성(CC/SC/KPC), plm-web 설계문서 탭", "apps/plm 61/61 PASS", "DONE"],
+      ["7순위", "H-03 실 Keycloak PKCE SSO & BOM 툴바", "ax-enterprise/ax-plm-web PKCE S256 실로그인, PartWorkspace 열설정·필터", "verify-keycloak-pkce-sso.mjs 3/3 PASS", "DONE"],
+      ["8순위", "G3 MDM→PLM 대사 & QMS 정본 어댑터", "g3-mdm-cutover-reconcile.mjs, QMS PLM_API_CONTRACT=platform", "READY_FOR_DRY_RUN · QMS build PASS", "DONE"],
+      ["9순위", "문서 이관 CLI · 10k BOM 성능 · DR", "SHA-256 100% 대사 CLI, 10,000라인 BOM 벤치마크, 실 PG DR 복구", "p95 12.88ms · DR RTO 5s PASS", "DONE"],
+      ["10순위", "QMS↔Platform PLM 실연계 & R5", "QMS R3/R4 조회 + R5 릴리즈 이벤트 캐시 무효화 + PLM Outbox 알림", "p10-qms-platform-plm-e2e.mjs 3/3 PASS", "DONE"],
+      ["11순위", "R1.1 도면 미리보기 & 다운로드 감사", "PDF/이미지/텍스트 인라인 미리보기, FILE_DOWNLOADED 감사, 리비전 비교", "apps/api pytest · apps/web 10/10 PASS", "DONE"],
+      ["12·14순위", "R1.2/R1.3 RoHS/REACH · EOL · 공용부품", "008 마이그레이션, EBOM 자동 롤업, 공용부품 탐색, plm-web 규제·EOL 탭", "apps/plm 64/64 PASS · plm-web build", "DONE"],
+      ["13·15순위", "CI/CD 보안 게이트 · Redis Streams · /metrics", "GitHub Actions CI(pytest+ruff+Vitest+SBOM), Redis XADD, Prometheus /metrics, K8s HA", "GitHub Actions CI + Redis XADD PASS", "DONE"],
+      ["16순위", "현업 UAT · 파일럿 패키지", "역할별 UAT-01~10 체크리스트, 멱등 파일럿 데이터 시드, v1.3.0 HTML", "seed-pilot-dataset.mjs SEEDED", "DONE"]
+    ];
+    const tbody = document.getElementById("rows");
+    const render = (q = "") => {
+      const term = q.trim().toLowerCase();
+      tbody.innerHTML = data.filter(r => !term || r.join(" ").toLowerCase().includes(term))
+        .map(r => `<tr><td><strong>${r[0]}</strong></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><span class="badge">${r[4]}</span></td></tr>`).join("");
+    };
+    render();
+    document.getElementById("filter").addEventListener("input", e => render(e.target.value));
+  </script>
+</body>
+</html>

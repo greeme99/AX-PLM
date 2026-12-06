@@ -17,6 +17,9 @@ jobs:
       - name: Install API dependencies
         working-directory: apps/api
         run: pip install -e ".[dev]"
+      - name: Ruff lint check
+        working-directory: apps/api
+        run: ruff check src tests
       - name: Run pytest
         working-directory: apps/api
         run: pytest -q
@@ -39,3 +42,10 @@ jobs:
       - name: Typecheck & Vite build
         working-directory: apps/web
         run: npx tsc -b && npx vite build --base=/AX-PLM/
+      - name: Generate Web SBOM artifact
+        working-directory: apps/web
+        run: npm sbom --sbom-format cyclonedx > sbom-web.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axplm-web-sbom
+          path: apps/web/sbom-web.cdx.json
