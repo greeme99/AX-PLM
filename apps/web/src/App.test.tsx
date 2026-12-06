@@ -128,4 +128,24 @@ describe('AX-PLM workspace', () => {
     expect(screen.getByText('PLANT-01')).toBeInTheDocument();
     expect(screen.getByText('SITE_CREATED')).toBeInTheDocument();
   });
+
+  it('renders the AI assistant workspace with grounded citations', async () => {
+    window.history.replaceState({}, '', '/ai');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          answer: '권한 범위 내 근거 1건을 확인했습니다: PCB-001(Main PCB).',
+          status: 'answered',
+          confidence: 0.85,
+          model_version: 'onprem-rag',
+          citations: [{ object_type: 'PartMaster', id: 'part-1', number: 'PCB-001', title: 'Main PCB', classification: 'PCB' }],
+          correlation_id: 'corr-ai-1',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    render(<WorkspaceApp />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'AI 도우미' })).toBeInTheDocument());
+    expect(screen.getByText(/승인·릴리스·통제 데이터 변경/)).toBeInTheDocument();
+  });
 });

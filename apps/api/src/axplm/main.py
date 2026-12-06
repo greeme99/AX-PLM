@@ -1567,6 +1567,7 @@ def get_integration_reconciliation(
 def post_ai_query(
     payload: AiQuery,
     request: Request,
+    db: Session = Depends(get_db),
     principal: Principal = Depends(get_principal),
 ) -> AiAnswer:
     requested_sites = set(payload.site_ids)
@@ -1595,11 +1596,97 @@ def post_ai_query(
             citations=[],
             correlation_id=correlation_id(request),
         )
+
+    tokens = [tok.strip() for tok in payload.question.split() if len(tok.strip()) >= 2][:4]
+    citations: list[dict] = []
+    if tokens:
+        scoped_principal = Principal(
+            user_id=principal.user_id,
+            roles=principal.roles,
+            site_ids=sorted(requested_sites) if requested_sites else principal.site_ids,
+            project_ids=sorted(requested_projects) if requested_projects else principal.project_ids,
+        )
+        seen: set[tuple[str, str]] = set()
+        for token in tokens:
+            pattern = f"%{token}%"
+            part_stmt = select(PartMaster).where(
+                (PartMaster.part_number.ilike(pattern))
+                | (PartMaster.name.ilike(pattern))
+                | (PartMaster.classification.ilike(pattern))
+            )
+            doc_stmt = select(Document).where(
+                (Document.document_number.ilike(pattern))
+                | (Document.title.ilike(pattern))
+                | (Document.classification.ilike(pattern))
+            )
+            if "admin" not in scoped_principal.roles:
+                part_stmt = (
+                    part_stmt.where(PartMaster.site_id.in_(scoped_principal.site_ids))
+                    if scoped_principal.site_ids
+                    else part_stmt.where(false())
+                )
+                doc_stmt = (
+                    doc_stmt.where(Document.site_id.in_(scoped_principal.site_ids))
+                    if scoped_principal.site_ids
+                    else doc_stmt.where(false())
+                )
+                if scoped_principal.project_ids:
+                    part_stmt = part_stmt.where(
+                        (PartMaster.project_id.is_(None))
+                        | (PartMaster.project_id.in_(scoped_principal.project_ids))
+                    )
+                    doc_stmt = doc_stmt.where(
+                        (Document.project_id.is_(None))
+                        | (Document.project_id.in_(scoped_principal.project_ids))
+                    )
+                else:
+                    part_stmt = part_stmt.where(PartMaster.project_id.is_(None))
+                    doc_stmt = doc_stmt.where(Document.project_id.is_(None))
+            for part in db.scalars(part_stmt.limit(5)).all():
+                key = ("PartMaster", part.id)
+                if key not in seen:
+                    seen.add(key)
+                    citations.append(
+                        {
+                            "object_type": "PartMaster",
+                            "id": part.id,
+                            "number": part.part_number,
+                            "title": part.name,
+                            "classification": part.classification,
+                        }
+                    )
+            for doc in db.scalars(doc_stmt.limit(5)).all():
+                key = ("Document", doc.id)
+                if key not in seen:
+                    seen.add(key)
+                    citations.append(
+                        {
+                            "object_type": "Document",
+                            "id": doc.id,
+                            "number": doc.document_number,
+                            "title": doc.title,
+                            "classification": doc.classification,
+                        }
+                    )
+
+    if not citations:
+        return AiAnswer(
+            answer="권한 범위 내에서 근거 레코드를 찾지 못해 답변을 유보했습니다.",
+            status="withheld",
+            confidence=0,
+            model_version=settings.ai_model,
+            citations=[],
+            correlation_id=correlation_id(request),
+        )
+    summary_items = ", ".join(f"{c['number']}({c['title']})" for c in citations[:5])
     return AiAnswer(
-        answer="No qualified evidence was found; answer withheld.",
-        status="withheld",
-        confidence=0,
+        answer=(
+            f"권한 범위 내 근거 {len(citations)}건을 확인했습니다: {summary_items}. "
+            "본 결과는 온프레미스 검색 근거 기반 초안이며 승인·릴리스·데이터 변경을 수행하지 않습니다."
+        ),
+        status="answered",
+        confidence=0.85,
         model_version=settings.ai_model,
-        citations=[],
+        citations=citations[:10],
         correlation_id=correlation_id(request),
     )

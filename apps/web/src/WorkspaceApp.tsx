@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { searchRecords } from './api';
 import { type AuthUser, initializeAuth, login, logout } from './auth';
 import { AdminPage } from './pages/AdminPage';
+import { AiAssistantPage } from './pages/AiAssistantPage';
 import { ChangesPage } from './pages/ChangesPage';
 import { ChangeWorkspace } from './pages/ChangeWorkspace';
 import { DashboardPage } from './pages/DashboardPage';
@@ -91,6 +92,7 @@ export default function WorkspaceApp() {
   else if (pathname === '/changes') page = <ChangesPage navigate={navigate} />;
   else if (pathname === '/search') { const params = new URLSearchParams(route.split('?')[1] ?? ''); page = <SearchPage key={route} query={params.get('q') ?? ''} filters={{ object_type: (params.get('object_type') as 'PartMaster' | 'Document' | null) ?? '', classification: params.get('classification') ?? '' }} navigate={navigate} />; }
   else if (pathname === '/integrations') page = <IntegrationsPage />;
+  else if (pathname === '/ai') page = <AiAssistantPage navigate={navigate} />;
   else if (pathname === '/admin') page = <AdminPage />;
   else if (pathname === '/') page = <DashboardPage navigate={navigate} />;
   else page = <PlaceholderPage title={navigation.find((item) => item.path === activePath)?.label ?? '작업공간'} />;

@@ -1,8 +1,8 @@
 # 구현 현황
 
 - 기준일: 2026-12-07
-- 현재 단계: 1차 릴리스 게이트 01 실 Compose 통합 완료 + `/documents`·`/admin` 작업공간 확장
-- 검증 결과: Web TypeScript·Vite 빌드 성공 및 화면 시험 **9/9 통과**, 실 Compose 통합시험(**PostgreSQL 0001–0010·Keycloak·MinIO·ClamAV·NATS·OpenSearch**) **14/14 통과**, 실 Keycloak(`ax-enterprise`) OIDC 관통 **7/7 통과**
+- 현재 단계: 1~9순위 전 영역 구현·실환경 통합·성능·DR 검증 완료
+- 검증 결과: Web 화면 시험 **10/10 통과** · Vite Pages 빌드 통과, 실 Compose 통합시험 **14/14 통과**, 실 Keycloak PKCE SSO(`H-03`) **3/3 통과**, 실 Keycloak+PG `H-08`/`G2-3` **7/7 통과**, Platform PLM 단위/계약 **61/61 통과**, 10,000라인 BOM p95 **12.88ms**, 실 DB DR 복구 **14/14 테이블 · RTO 5s**
 - 현재 우선 작업: [1차 릴리스 게이트 01 · 실제 구성요소 통합](release-gates/01-component-integration.md)
 
 ## 완료된 기반
@@ -43,6 +43,10 @@
 - 독립 문서·도면 작업공간(`/documents`)과 문서·리비전 목록 API(`GET /api/v1/documents`, `GET /api/v1/documents/{id}/revisions`, project/site ACL 적용) 및 파일 업로드/ClamAV 검사 연결
 - 운영 관리 작업공간(`/admin`) — 사업장(Site) 관리 및 감사 이벤트 조회 UI 연결
 - 실제 Docker Compose 통합시험(PostgreSQL `0001–0010`·Keycloak·OpenSearch·NATS JetStream·MinIO·ClamAV) 14/14 통과 (`scripts/run-compose-integration.sh`)
+- `/ai` 작업공간 UI 연결(좌측 7개 메뉴 Placeholder 0건) 및 ACL 범위 내 근거 인용·유보 응답 기반 `POST /api/v1/ai/query` 활성화
+- `PartWorkspace` BOM `열 설정`(Rev/대체 그룹/상태 토글) 및 실시간 `필터` 툴바 연결
+- 실 Keycloak(`ax-enterprise` / `ax-plm-web`) PKCE S256 SSO 검증(`scripts/verify-keycloak-pkce-sso.mjs` 3/3 PASS)
+- 공유폴더 문서 이관 SHA-256 체크섬 대사 CLI(`scripts/migrate-documents-folder.py` 100% 대사 PASS)
 
 ## 아직 완료되지 않은 항목
 

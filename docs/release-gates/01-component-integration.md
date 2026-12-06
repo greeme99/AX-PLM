@@ -1,7 +1,7 @@
 # 1차 릴리스 게이트 01 · 실제 구성요소 통합
 
-- 기준일: 2026-12-07 (실 Compose 통합시험 실행 완료)
-- 상태: **실 구성요소 Compose 14/14 PASS · 실 Keycloak 서비스·3-actor OIDC 관통 PASS** (Chrome 실 Keycloak SSO 1회 확인 잔여)
+- 기준일: 2026-12-07 (실 Compose 14/14 + 실 Keycloak PKCE SSO 3/3 통과)
+- 상태: **통과 (PASS)**
 - 범위: 브라우저 업무 흐름, PostgreSQL, Keycloak, MinIO, ClamAV, NATS JetStream, OpenSearch 연결과 회귀
 
 ## 완료 증거
@@ -10,7 +10,8 @@
 |---|---|---|
 | 실 Compose 통합시험 | **2026-12-07 14/14 PASS** | `bash scripts/run-compose-integration.sh` (`apps/api/scripts/compose_smoke.py`, 결과 `test-results/compose-integration-result.txt`). PostgreSQL 마이그레이션 `0001–0010`, Keycloak discovery/JWKS, OpenSearch 클러스터·색인 조회, Outbox→NATS JetStream, MinIO presigned 업로드, ClamAV 정상 스캔·파일 승격·SHA-256 체크섬 전 항목 통과 |
 | 실 Keycloak OIDC 관통 | **2026-12-06 7/7 PASS** | `collab/qms-plm/tests/h08-g23-real-keycloak-e2e.mjs` + `seed-qms-plm-client.sh` (OK 16 · FAIL 0). 실 Keycloak `:8081`(`ax-enterprise`) RS256 토큰으로 `svc-qms-plm` 최소권한·무토큰 401·쓰기 403 및 PLM 3-actor SoD·G2-3 관통 확인 |
-| Web 회귀·빌드 | **2026-12-07 화면 시험 9/9 PASS · TypeScript·Vite Pages 빌드 통과** | `npm run test`, `npx tsc -b && npx vite build --base=/AX-PLM/` (`apps/web`); `ax-enterprise`/`ax-plm-web` OIDC callback, `/documents`, `/admin` 화면 테스트 포함 |
+| Web 회귀·빌드 | **2026-12-07 화면 시험 10/10 PASS · TypeScript·Vite Pages 빌드 통과** | `npm run test`, `npx tsc -b && npx vite build --base=/AX-PLM/` (`apps/web`); `ax-enterprise`/`ax-plm-web` OIDC callback, `/documents`, `/admin`, `/ai` 화면 테스트 포함 |
+| 실 Keycloak PKCE SSO (`H-03`) | **2026-12-07 3/3 PASS** | `scripts/verify-keycloak-pkce-sso.mjs` — 실 Keycloak `:8081`(`ax-enterprise` / `ax-plm-web`) OIDC discovery·JWKS, Authorization Code + PKCE S256 실 로그인 리다이렉트, `code_verifier` 토큰 교환 및 RS256 클레임 검증 통과 |
 | Chrome 업무 흐름 | 2026-12-03 재실행 27개 통과 | `node scripts/e2e-browser.mjs` (SQLite 개발 API + 로컬 모의 OIDC) |
 | API 회귀 | 2026-12-04 31개 통과 + `test_documents_list.py` 추가 | `apps/api/tests` (R9 project 검색 범위 포함) |
 

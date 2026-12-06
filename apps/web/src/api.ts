@@ -1,5 +1,6 @@
 import { authHeaders } from './auth';
 import type {
+  AiAnswer,
   ApiError,
   ApprovalInboxItem,
   AuditEvent,
@@ -211,4 +212,12 @@ export function createSite(payload: { code: string; name: string }): Promise<Sit
 
 export function getAuditEvents(signal?: AbortSignal): Promise<AuditEvent[]> {
   return request('/api/v1/audit-events?limit=100', { signal });
+}
+
+export function queryAi(question: string): Promise<AiAnswer> {
+  return request('/api/v1/ai/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  });
 }

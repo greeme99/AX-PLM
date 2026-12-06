@@ -144,3 +144,12 @@
 - [x] ECR/ECO 상태전이·SoD 403·원자적 Baseline Release·Outbox(`approved.v1`/`completed.v1`/`revision.released.v1`) 백엔드 구현.
 - [x] `apps/plm-web`에 EBOM·Where-used 및 ECR/ECO 변경관리 탭 UI 확장 및 Next.js 프로덕션 빌드 통과.
 - [x] `apps/plm` `prisma validate`·`tsc --noEmit`·`npm test`(59/59 PASS) 및 실 Keycloak(`:8081` `svc-qms-plm` + 3-actor) + 실 PostgreSQL 무우회 E2E(`h08-g23-real-keycloak-e2e.mjs` 7/7 PASS) 완료.
+
+## 2026-12-07 3~9순위 순차 완료
+
+- [x] `seed-qms-plm-client.sh` 실 Keycloak(`:8081`) 검증(OK 16 · FAIL 0) 및 `B-02` DONE.
+- [x] 3순위 릴리스 게이트 01 실 Compose 통합(`scripts/run-compose-integration.sh`, 14/14 PASS) 및 `H-03` 실 Keycloak PKCE SSO(`verify-keycloak-pkce-sso.mjs`, 3/3 PASS).
+- [x] 4순위·6순위·7순위 `apps/web` `/documents` · `/admin` · `/ai` 작업공간 및 `PartWorkspace` 열 설정/필터 완성(Placeholder 0건, Web 10/10 PASS, GitHub Pages 배포).
+- [x] 5순위 Platform PLM `EngineeringDocument` · `R4` 특별특성(`007_engineering_document_and_characteristics.sql`, `DEC-QP-002`) · `plm-web` 설계문서/특별특성 탭 구현(`apps/plm` 61/61 PASS, `plm-web` 빌드 PASS).
+- [x] 8순위 `G3` MDM→PLM Cutover 대사 도구(`g3-mdm-cutover-reconcile.mjs` `READY_FOR_DRY_RUN`) 및 QMS `PlmProductClient` `PLM_API_CONTRACT=platform` 정렬(QMS `typecheck`·`build` PASS).
+- [x] 9순위 공유폴더 문서 이관 SHA-256 대사 CLI(`migrate-documents-folder.py` 100%), 10,000라인 BOM 성능 벤치마크(p95 `12.88ms` < 5,000ms), 실 PG DR 백업/복구(`dr-backup-restore-check.sh` 14/14 테이블 · RTO 5s) PASS.

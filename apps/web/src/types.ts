@@ -256,3 +256,20 @@ export interface SiteRecord {
   code: string;
   name: string;
 }
+
+export interface AiCitation {
+  object_type: 'PartMaster' | 'Document' | string;
+  id: string;
+  number: string;
+  title: string;
+  classification?: string;
+}
+
+export interface AiAnswer {
+  answer: string;
+  status: 'answered' | 'withheld' | 'disabled' | string;
+  confidence: number;
+  model_version: string;
+  citations: AiCitation[];
+  correlation_id: string;
+}

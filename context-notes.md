@@ -188,3 +188,10 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
   - 실 Keycloak(`:8081` `ax-enterprise`, `svc-qms-plm` `plm:viewer` + 3-actor RS256) + 실 PostgreSQL(`axedp`, `plm` 12테이블) + OIDC PLM API 무우회 E2E (`collab/qms-plm/tests/h08-g23-real-keycloak-e2e.mjs`) **7/7 PASS · FAIL 0 · SKIP 0**.
   - `plm.outbox` 적재 확인: `com.ax.plm.engineering-change.approved.v1`(2), `com.ax.plm.engineering-change.completed.v1`(1), `com.ax.plm.revision.released.v1`(3).
 - **이월/유의:** `svc-qms-plm` 중앙 시드 스크립트(`AX-Platform/platform/infra/keycloak/`) 반영은 Platform Team(Claude) 소유 경계 준수로 별도 병합 요청으로 남김. git commit/push는 별도 지시 시 진행.
+
+## 2026-12-07 5~9순위 순차 완료 및 최종 검증
+
+- **5순위 (`G2-4` · `R4`):** `apps/plm`에 `007_engineering_document_and_characteristics.sql`(`plm.engineering_documents`, `plm.special_characteristics`) 및 `EngineeringDocumentsModule`(SoD·불변성·DRAFT 전용 특별특성) 구현, `plm-web` 설계문서·특별특성 탭 추가, `DEC-QP-002` 작성. `apps/plm` **61/61 PASS**, `plm-web` 빌드 **PASS**.
+- **6·7순위 (`/ai` · `PartWorkspace` · `H-03`):** `apps/api` `POST /api/v1/ai/query` ACL 범위 근거 인용·유보 응답 활성화, `apps/web` `/ai` 작업공간 및 `PartWorkspace` 열 설정·필터 툴바 연결(**10/10 PASS**, Placeholder 0건). `scripts/verify-keycloak-pkce-sso.mjs` 실 Keycloak PKCE S256 **3/3 PASS**(`H-03` DONE, 게이트 01 PASS).
+- **8순위 (`G3` Cutover · QMS 정본 어댑터):** `g3-mdm-cutover-reconcile.mjs` 실 `axedp` 대사(`READY_FOR_DRY_RUN`), `apps/qms` `PlmProductClient`에 `PLM_API_CONTRACT=platform` 정본 계약(`/products`, `/revisions?asOf=`) 추가(QMS `typecheck`·`build` PASS).
+- **9순위 (문서 이관 · 10k BOM 성능 · DR):** `scripts/migrate-documents-folder.py` SHA-256 100% 대사 PASS, `perf-bom-benchmark.mjs` 10,000라인 BOM p95 **12.88ms**(목표 < 5,000ms) PASS, `dr-backup-restore-check.sh` 실 PG `plm` 스키마 백업→격리 복구 **14/14 테이블 · RTO 5초**(목표 ≤ 1,800s) PASS.
