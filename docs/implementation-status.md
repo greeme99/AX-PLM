@@ -1,8 +1,8 @@
 # 구현 현황
 
-- 기준일: 2026-12-01
-- 현재 단계: 20주 수직 슬라이스에서 P0 제품 작업공간 확장
-- 검증 결과: Web TypeScript·Vite 빌드 성공, 화면 시험 5개 통과, API 자동시험 25개 통과. 2026-12-01 재개 시 Chrome 업무 흐름 19개 확인 통과(SQLite 개발 API). Docker 실행 환경 부재로 실제 PostgreSQL 등 구성요소 통합시험은 미실행
+- 기준일: 2026-12-07
+- 현재 단계: 1차 릴리스 게이트 01 실 Compose 통합 완료 + `/documents`·`/admin` 작업공간 확장
+- 검증 결과: Web TypeScript·Vite 빌드 성공 및 화면 시험 **9/9 통과**, 실 Compose 통합시험(**PostgreSQL 0001–0010·Keycloak·MinIO·ClamAV·NATS·OpenSearch**) **14/14 통과**, 실 Keycloak(`ax-enterprise`) OIDC 관통 **7/7 통과**
 - 현재 우선 작업: [1차 릴리스 게이트 01 · 실제 구성요소 통합](release-gates/01-component-integration.md)
 
 ## 완료된 기반
@@ -40,6 +40,9 @@
 - BOM 대체품 그룹 및 우선순위 저장·정전개 표시를 위한 스키마와 DB 마이그레이션
 - BOM 기준선 목록 조회와 Find Number 기반 Redline 비교·품목 화면 UI 연결, 대체품 그룹·우선순위 및 사람이 읽을 수 있는 품목번호/리비전 표시
 - 100행 초과 EBOM에서 overscan 가상 스크롤, 고정 헤더와 행 선택 유지
+- 독립 문서·도면 작업공간(`/documents`)과 문서·리비전 목록 API(`GET /api/v1/documents`, `GET /api/v1/documents/{id}/revisions`, project/site ACL 적용) 및 파일 업로드/ClamAV 검사 연결
+- 운영 관리 작업공간(`/admin`) — 사업장(Site) 관리 및 감사 이벤트 조회 UI 연결
+- 실제 Docker Compose 통합시험(PostgreSQL `0001–0010`·Keycloak·OpenSearch·NATS JetStream·MinIO·ClamAV) 14/14 통과 (`scripts/run-compose-integration.sh`)
 
 ## 아직 완료되지 않은 항목
 

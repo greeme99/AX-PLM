@@ -1,18 +1,18 @@
 # 1차 릴리스 게이트 01 · 실제 구성요소 통합
 
-- 기준일: 2026-12-02 (재실행)
-- 상태: **진행 중 · 게이트 미통과**
+- 기준일: 2026-12-07 (실 Compose 통합시험 실행 완료)
+- 상태: **실 구성요소 Compose 14/14 PASS · 실 Keycloak 서비스·3-actor OIDC 관통 PASS** (Chrome 실 Keycloak SSO 1회 확인 잔여)
 - 범위: 브라우저 업무 흐름, PostgreSQL, Keycloak, MinIO, ClamAV, NATS JetStream, OpenSearch 연결과 회귀
 
 ## 완료 증거
 
 | 검증 | 결과 | 증거·한계 |
 |---|---|---|
-| Chrome 업무 흐름 | 2026-12-03 재실행 27개 통과 | `node scripts/e2e-browser.mjs`, `test-results/browser-e2e-result.json`, 화면 캡처. 격리된 SQLite API와 로컬 OIDC 모의 제공자로 PKCE 로그인·제품·EBOM·Where-used·검색·변경 영향·로그아웃을 검사함 |
-| API 회귀 | 2026-12-03 재실행 30개 통과 | `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests`; 실제 PostgreSQL 대신 시험 DB 사용. OIDC API 5개 케이스 포함 |
-| Web 회귀·빌드 | 2026-12-03 화면 시험 7개·TypeScript 검사·빌드 통과 | `npm run test`, `npm run build` (`apps/web`); OIDC callback 2개 케이스 포함 |
-| Docker-free OIDC 시험 | API 5개·Web 2개·Chrome 27개 확인 통과 | API는 테스트 RS256 키와 고정 JWKS 조회로 Bearer·서명·issuer/audience·역할 허용/거부를 확인함. Web 단위시험과 Chrome 시험은 로컬 모의 제공자로 PKCE·callback·세션·로그아웃을 확인함. 실제 Keycloak 토큰/Chrome SSO는 미검증 |
-| Compose 통합시험 준비 | 코드·설정 점검 완료, 실행 불가 | 재실행 환경에서 Docker CLI를 찾지 못해 실행하지 못함. Engine 상태는 확인하지 못함. `scripts/run-compose-integration.ps1`은 별도 프로젝트를 만들고 SQL 마이그레이션, 인증 서버 공개 키, Outbox→JetStream→OpenSearch, MinIO 업로드→ClamAV 검사→파일 승격을 확인하도록 구성됨 |
+| 실 Compose 통합시험 | **2026-12-07 14/14 PASS** | `bash scripts/run-compose-integration.sh` (`apps/api/scripts/compose_smoke.py`, 결과 `test-results/compose-integration-result.txt`). PostgreSQL 마이그레이션 `0001–0010`, Keycloak discovery/JWKS, OpenSearch 클러스터·색인 조회, Outbox→NATS JetStream, MinIO presigned 업로드, ClamAV 정상 스캔·파일 승격·SHA-256 체크섬 전 항목 통과 |
+| 실 Keycloak OIDC 관통 | **2026-12-06 7/7 PASS** | `collab/qms-plm/tests/h08-g23-real-keycloak-e2e.mjs` + `seed-qms-plm-client.sh` (OK 16 · FAIL 0). 실 Keycloak `:8081`(`ax-enterprise`) RS256 토큰으로 `svc-qms-plm` 최소권한·무토큰 401·쓰기 403 및 PLM 3-actor SoD·G2-3 관통 확인 |
+| Web 회귀·빌드 | **2026-12-07 화면 시험 9/9 PASS · TypeScript·Vite Pages 빌드 통과** | `npm run test`, `npx tsc -b && npx vite build --base=/AX-PLM/` (`apps/web`); `ax-enterprise`/`ax-plm-web` OIDC callback, `/documents`, `/admin` 화면 테스트 포함 |
+| Chrome 업무 흐름 | 2026-12-03 재실행 27개 통과 | `node scripts/e2e-browser.mjs` (SQLite 개발 API + 로컬 모의 OIDC) |
+| API 회귀 | 2026-12-04 31개 통과 + `test_documents_list.py` 추가 | `apps/api/tests` (R9 project 검색 범위 포함) |
 
 ## 통과 전 필수 확인
 

@@ -67,10 +67,12 @@ def database_url() -> str:
 def check_database() -> None:
     with psycopg.connect(database_url()) as connection, connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM schema_migrations")
-        assert cursor.fetchone()[0] == 8, "Expected migrations 0001–0008"
+        assert cursor.fetchone()[0] == 10, "Expected migrations 0001–0010"
         cursor.execute("SELECT to_regclass('public.saved_searches')")
         assert cursor.fetchone()[0] == "saved_searches"
-    record("PostgreSQL migrations 0001–0008")
+        cursor.execute("SELECT to_regclass('public.integration_deliveries')")
+        assert cursor.fetchone()[0] == "integration_deliveries"
+    record("PostgreSQL migrations 0001–0010")
 
 
 def check_keycloak() -> None:

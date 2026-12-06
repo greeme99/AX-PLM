@@ -226,3 +226,33 @@ export interface IntegrationReconciliation {
   pending_count: number;
   items: IntegrationReconciliationItem[];
 }
+
+export interface DocumentRecord {
+  id: string;
+  document_number: string;
+  title: string;
+  classification: string;
+  site_id: string | null;
+  project_id: string | null;
+  version: number;
+}
+
+export interface DocumentPage {
+  items: DocumentRecord[];
+  next_cursor: string | null;
+}
+
+export interface DocumentRevisionRecord {
+  id: string;
+  document_id: string;
+  revision: string;
+  state: PartState;
+  description: string | null;
+  version: number;
+}
+
+export interface SiteRecord {
+  id: string;
+  code: string;
+  name: string;
+}

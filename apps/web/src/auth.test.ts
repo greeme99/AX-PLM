@@ -62,9 +62,9 @@ describe('OIDC callback', () => {
 
     const [url, request] = fetchMock.mock.calls[0];
     const body = new URLSearchParams(String(request?.body));
-    expect(url).toBe('http://localhost:8081/realms/axplm/protocol/openid-connect/token');
+    expect(url).toBe('http://localhost:8081/realms/ax-enterprise/protocol/openid-connect/token');
     expect(body.get('grant_type')).toBe('authorization_code');
-    expect(body.get('client_id')).toBe('axplm-web');
+    expect(body.get('client_id')).toBe('ax-plm-web');
     expect(body.get('code')).toBe('auth-code');
     expect(body.get('code_verifier')).toBe('valid-verifier');
     expect(body.get('redirect_uri')).toBe(`${window.location.origin}/auth/callback`);

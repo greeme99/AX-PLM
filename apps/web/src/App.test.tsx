@@ -99,4 +99,33 @@ describe('AX-PLM workspace', () => {
     expect(screen.getByText('OpenSearch')).toBeInTheDocument();
     expect(screen.getByText('DWG-001')).toBeInTheDocument();
   });
+
+  it('renders the documents workspace with document list and registration', async () => {
+    window.history.replaceState({}, '', '/documents');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.includes('/api/v1/documents')
+        ? { items: [{ id: 'doc-1', document_number: 'DWG-2026-001', title: '제어보드 도면', classification: 'DRAWING', site_id: null, project_id: null, version: 1 }], next_cursor: null }
+        : [];
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    render(<WorkspaceApp />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: '문서·도면 관리' })).toBeInTheDocument());
+    expect(screen.getByText('DWG-2026-001')).toBeInTheDocument();
+  });
+
+  it('renders the admin workspace with sites and audit events', async () => {
+    window.history.replaceState({}, '', '/admin');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.includes('/api/v1/sites')
+        ? [{ id: 'site-1', code: 'PLANT-01', name: '본사 공장' }]
+        : [{ id: 'ev-1', actor: 'admin', action: 'SITE_CREATED', entity_type: 'Site', entity_id: 'site-1', reason: null, created_at: '2026-12-07T00:00:00Z' }];
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    render(<WorkspaceApp />);
+    await waitFor(() => expect(screen.getByRole('heading', { name: '운영 관리' })).toBeInTheDocument());
+    expect(screen.getByText('PLANT-01')).toBeInTheDocument();
+    expect(screen.getByText('SITE_CREATED')).toBeInTheDocument();
+  });
 });

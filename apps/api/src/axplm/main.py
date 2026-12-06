@@ -601,6 +601,37 @@ def get_where_used(
     return enrich_bom_nodes(db, nodes, direction="upstream")
 
 
+@app.get("/api/v1/documents", tags=["documents"])
+def list_documents(
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = None,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    statement = select(Document).order_by(Document.id).limit(limit + 1)
+    if cursor:
+        statement = statement.where(Document.id > cursor)
+    if "admin" not in principal.roles:
+        statement = (
+            statement.where(Document.site_id.in_(principal.site_ids))
+            if principal.site_ids
+            else statement.where(false())
+        )
+        if principal.project_ids:
+            statement = statement.where(
+                (Document.project_id.is_(None)) | (Document.project_id.in_(principal.project_ids))
+            )
+        else:
+            statement = statement.where(Document.project_id.is_(None))
+    documents = list(db.scalars(statement).all())
+    has_more = len(documents) > limit
+    items = documents[:limit]
+    return {
+        "items": [DocumentRead.model_validate(item).model_dump(mode="json") for item in items],
+        "next_cursor": items[-1].id if has_more else None,
+    }
+
+
 @app.post(
     "/api/v1/documents",
     response_model=DocumentRead,
@@ -630,6 +661,27 @@ def get_document(
     enforce_document_scope(principal, document)
     response.headers["ETag"] = as_etag(document.version)
     return document
+
+
+@app.get(
+    "/api/v1/documents/{document_id}/revisions",
+    response_model=list[DocumentRevisionRead],
+    tags=["documents"],
+)
+def list_document_revisions(
+    document_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[DocumentRevision]:
+    document = get_document_or_404(db, document_id)
+    enforce_document_scope(principal, document)
+    return list(
+        db.scalars(
+            select(DocumentRevision)
+            .where(DocumentRevision.document_id == document_id)
+            .order_by(DocumentRevision.created_at.desc())
+        ).all()
+    )
 
 
 @app.post(

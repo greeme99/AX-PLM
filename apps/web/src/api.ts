@@ -2,12 +2,16 @@ import { authHeaders } from './auth';
 import type {
   ApiError,
   ApprovalInboxItem,
+  AuditEvent,
   BomNode,
   Change,
   ChangeImpact,
   ChangePage,
   DigitalThread,
   DocumentFileVersion,
+  DocumentPage,
+  DocumentRecord,
+  DocumentRevisionRecord,
   FileUploadSession,
   IntegrationReconciliation,
   Part,
@@ -16,6 +20,7 @@ import type {
   SearchResult,
   SearchFilters,
   SavedSearch,
+  SiteRecord,
   BomRedline,
   BomBaseline,
 } from './types';
@@ -166,4 +171,44 @@ export function compareBomBaselines(baselineId: string, comparisonBaselineId: st
 
 export function getBomBaselines(revisionId: string, signal?: AbortSignal): Promise<BomBaseline[]> {
   return request(`/api/v1/revisions/${revisionId}/bom-baselines`, { signal });
+}
+
+export function getDocuments(signal?: AbortSignal): Promise<DocumentPage> {
+  return request('/api/v1/documents?limit=100', { signal });
+}
+
+export function createDocument(payload: { document_number: string; title: string; classification: string }): Promise<DocumentRecord> {
+  return request('/api/v1/documents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getDocumentRevisions(documentId: string, signal?: AbortSignal): Promise<DocumentRevisionRecord[]> {
+  return request(`/api/v1/documents/${documentId}/revisions`, { signal });
+}
+
+export function createDocumentRevision(documentId: string, payload: { revision: string; description?: string }): Promise<DocumentRevisionRecord> {
+  return request(`/api/v1/documents/${documentId}/revisions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getSites(signal?: AbortSignal): Promise<SiteRecord[]> {
+  return request('/api/v1/sites', { signal });
+}
+
+export function createSite(payload: { code: string; name: string }): Promise<SiteRecord> {
+  return request('/api/v1/sites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getAuditEvents(signal?: AbortSignal): Promise<AuditEvent[]> {
+  return request('/api/v1/audit-events?limit=100', { signal });
 }
