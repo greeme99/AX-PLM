@@ -42,12 +42,36 @@
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .brand strong { font-size: 17px; letter-spacing: 0.3px; }
+    .hq-badge {
+      background: var(--blue); color: #fff; font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 4px; letter-spacing: 0.3px;
+    }
     .brand .sub { font-size: 12px; color: #CBD5E1; }
     .demo-pill {
       font-size: 11px; font-weight: 600; color: #DDD6FE;
       border: 1px solid #A78BFA; background: rgba(124, 58, 237, 0.22);
       padding: 2px 8px; border-radius: 999px;
     }
+    .ep-home-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22);
+      color: #fff; text-decoration: none; font-size: 12px; font-weight: 600;
+      padding: 4px 10px; border-radius: 6px;
+    }
+    .ep-home-btn:hover { background: rgba(255,255,255,0.2); }
+    .recent-bar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 6px 20px; display: flex; align-items: center; gap: 8px;
+      font-size: 12px; overflow-x: auto;
+    }
+    .recent-bar .rlbl { font-weight: 700; color: var(--navy); white-space: nowrap; }
+    .recent-chip {
+      background: var(--blue-bg); color: var(--blue); border: 1px solid #BFDBFE;
+      border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+    }
+    .recent-chip.home { background: #fff; color: var(--muted); border-color: var(--border); }
+    .recent-chip:hover { background: #DBEAFE; }
     .top-tools { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #E2E8F0; }
     .search-box {
       background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18);
@@ -73,12 +97,12 @@
     .shell { display: flex; min-height: calc(100vh - 92px); }
     .sidebar {
       width: 240px; flex-shrink: 0; background: var(--surface);
-      border-right: 1px solid var(--border); padding: 16px 12px;
+      border-right: 1px solid var(--border); padding: 0 0 16px;
     }
-    .sidebar-head { padding: 0 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
-    .sidebar-head strong { display: block; font-size: 15px; color: var(--navy); }
-    .sidebar-head small { font-size: 12px; color: var(--muted); }
-    .side-group { margin-bottom: 14px; }
+    .sidebar-head { background: var(--navy); color: #fff; padding: 16px 16px 14px; margin-bottom: 12px; }
+    .sidebar-head strong { display: block; font-size: 16px; color: #fff; }
+    .sidebar-head small { font-size: 12px; color: #CBD5E1; }
+    .side-group { margin-bottom: 14px; padding: 0 12px; }
     .side-group h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); padding: 0 8px 6px; }
     .side-item {
       display: flex; align-items: center; justify-content: space-between;
@@ -106,11 +130,32 @@
     .banner.error { background: var(--red-bg); border-color: #FECACA; color: #991B1B; }
     .banner button { background: transparent; border: none; font-size: 16px; cursor: pointer; color: inherit; }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
-    .kpi-card .label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-    .kpi-card .val { font-size: 24px; font-weight: 700; margin-top: 6px; color: var(--navy); }
-    .kpi-card .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px 0; display: flex; flex-direction: column; overflow: hidden; }
+    .kpi-card .label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .kpi-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+    .kpi-dot.normal { background: #22C55E; }
+    .kpi-dot.warning { background: #F59E0B; }
+    .kpi-dot.danger { background: #EF4444; }
+    .kpi-card .val { font-size: 22px; font-weight: 700; margin-top: 6px; color: var(--text); }
+    .kpi-card .sub { font-size: 11px; color: var(--muted); margin: 6px 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-bar { height: 3px; margin: 0 -14px; }
+    .kpi-bar.normal { background: #22C55E; }
+    .kpi-bar.warning { background: #F59E0B; }
+    .kpi-bar.danger { background: #EF4444; }
+    .tile-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    .domain-tile {
+      width: 142px; height: 108px; border-radius: 8px; border: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; cursor: pointer; text-align: center; padding: 10px; transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .domain-tile:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(15,23,42,0.08); }
+    .domain-tile strong { font-size: 13px; }
+    .domain-tile small { font-size: 11px; opacity: 0.85; }
+    .t-purple { background: #FAF5FF; border-color: #E9D5FF; color: #7E22CE; }
+    .t-cyan { background: #ECFEFF; border-color: #A5F3FC; color: #0E7490; }
+    .t-green { background: #F0FDF4; border-color: #BBF7D0; color: #15803D; }
+    .t-blue { background: #EFF6FF; border-color: #BFDBFE; color: #1D4ED8; }
 
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
     .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
@@ -177,11 +222,12 @@
   <header class="top-header">
     <div class="brand">
       <strong>AX-PLM</strong>
-      <span class="sub">Product Lifecycle Management · EBOM · ECO · Digital Thread</span>
+      <span class="hq-badge">PLM HQ</span>
       <span class="demo-pill">Static Demo · On-Prem PLM</span>
     </div>
     <div class="top-tools">
-      <input id="globalSearch" class="search-box" type="search" placeholder="⌕ 품번, 리비전, ECO, 도면 검색" />
+      <input id="globalSearch" class="search-box" type="search" placeholder="⌕ 제품, Revision, BOM, ECR/ECO 검색" />
+      <a class="ep-home-btn" href="https://github.com/greeme99/AX-EP" target="_blank" rel="noopener">🏠 AX-EP</a>
       <select id="roleSelect" class="role-select" title="PLM 승인 역할 전환">
         <option value="plm.engineer">plm.engineer (설계 · 작성)</option>
         <option value="plm.ccb">plm.ccb (변경위원회 · 승인/릴리스)</option>
@@ -191,18 +237,27 @@
   </header>
 
   <nav class="mod-nav" aria-label="PLM 업무 메뉴">
-    <button class="active" data-view="overview">Digital Thread 관제</button>
-    <button data-view="parts">품목 · 리비전</button>
-    <button data-view="ebom">EBOM · 역전개(Where-Used)</button>
-    <button data-view="eco">ECR/ECO · 승인 Inbox</button>
-    <button data-view="docs">문서 · 도면 · 감사이력</button>
+    <button class="active" data-view="overview">🏠 홈</button>
+    <button data-view="overview">☆ MY</button>
+    <button data-view="parts">제품·Revision</button>
+    <button data-view="ebom">EBOM·Where-used</button>
+    <button data-view="eco">변경 관리 (ECR/ECO)</button>
+    <button data-view="docs">설계 문서·특별특성</button>
   </nav>
+
+  <div class="recent-bar">
+    <span class="rlbl">최근 접속 메뉴</span>
+    <button class="recent-chip" onclick="switchView('eco')">AX-PLM 변경 관리 (ECR/ECO)</button>
+    <button class="recent-chip home" onclick="window.open('https://github.com/greeme99/AX-EP','_blank')">AX-EP 홈</button>
+    <button class="recent-chip" onclick="switchView('ebom')">AX-PLM EBOM·Where-used</button>
+    <button class="recent-chip" onclick="switchView('parts')">AX-PLM 제품·Revision</button>
+  </div>
 
   <div class="shell">
     <aside class="sidebar">
       <div class="sidebar-head">
-        <strong>AX-PLM Workspace</strong>
-        <small>FastAPI · NATS · OpenSearch</small>
+        <strong>AX-PLM Core</strong>
+        <small>3개 영역 · G2-3 완결</small>
       </div>
       <div class="side-group">
         <h3>제품 데이터</h3>
@@ -227,33 +282,45 @@
       <section id="view-overview" class="view active">
         <div class="page-head">
           <div>
-            <h1>AX-PLM Digital Thread 관제 대시보드</h1>
-            <p>품목·리비전, EBOM, ECR/ECO 승인, 도면 불변성(SHA-256) 및 MDM·QMS 전사 연계 현황</p>
+            <h1>주요 KPI · PLM Workbench</h1>
+            <p>AX-EP 전사 표준 대시보드(ADR-001) · 제품·Revision·EBOM·설계변경(ECR/ECO) 전 주기 통합 관리</p>
           </div>
-          <button class="btn btn-blue" onclick="switchView('eco')">승인 Inbox 열기 →</button>
+          <span style="font-size:11px;color:var(--muted);">PLM API 4040 · Static Demo</span>
         </div>
 
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="label"><span>등록 품목 / 릴리스 리비전</span><span class="badge b-green">불변 보장</span></div>
+            <div class="label"><span>등록 제품 / 리비전</span><span class="kpi-dot normal"></span></div>
             <div class="val num" id="kpiParts">6건</div>
-            <div class="sub">RELEASED 4 · IN_REVIEW 1 · IN_WORK 1</div>
+            <div class="sub"><span>RELEASED 4건</span><span class="badge b-green">정상</span></div>
+            <div class="kpi-bar normal"></div>
           </div>
           <div class="kpi-card">
-            <div class="label"><span>진행 중 ECR / ECO</span><span class="badge b-amber" id="kpiEcoBadge">승인대기</span></div>
+            <div class="label"><span>진행 중 ECR / ECO</span><span class="kpi-dot warning"></span></div>
             <div class="val num" id="kpiEco">2건</div>
-            <div class="sub">CCB 승인 대기 및 영향분석 완료</div>
+            <div class="sub"><span>CCB 승인 대기</span><span class="badge b-amber">주의</span></div>
+            <div class="kpi-bar warning"></div>
           </div>
           <div class="kpi-card">
-            <div class="label"><span>통제 문서 · CAD 도면</span><span class="badge b-blue">ClamAV PASS</span></div>
+            <div class="label"><span>통제 문서 · CAD 도면</span><span class="kpi-dot normal"></span></div>
             <div class="val num">4건</div>
-            <div class="sub">MinIO + SHA-256 해시 결속</div>
+            <div class="sub"><span>SHA-256 · ClamAV</span><span class="badge b-green">정상</span></div>
+            <div class="kpi-bar normal"></div>
           </div>
           <div class="kpi-card">
-            <div class="label"><span>MDM EBOM 위임 · QMS 연계</span><span class="badge b-green">C3 PASS</span></div>
+            <div class="label"><span>MDM EBOM 위임 · QMS 연계</span><span class="kpi-dot normal"></span></div>
             <div class="val num">100%</div>
-            <div class="sub">bom-projection · DEC-QP-001</div>
+            <div class="sub"><span>ADR-025 C3 PASS</span><span class="badge b-green">정상</span></div>
+            <div class="kpi-bar normal"></div>
           </div>
+        </div>
+
+        <div style="margin-bottom:8px;font-size:13px;font-weight:700;color:var(--navy);">업무 영역</div>
+        <div class="tile-grid">
+          <div class="domain-tile t-purple" onclick="switchView('parts')"><strong>제품·Revision</strong><small>마스터·유효일자</small></div>
+          <div class="domain-tile t-cyan" onclick="switchView('ebom')"><strong>EBOM·Where-used</strong><small>구성·역전개</small></div>
+          <div class="domain-tile t-green" onclick="switchView('eco')"><strong>ECR·ECO 변경관리</strong><small>영향분석·릴리즈</small></div>
+          <div class="domain-tile t-blue" onclick="switchView('docs')"><strong>설계 문서·감사</strong><small>SHA-256·이력</small></div>
         </div>
 
         <div class="grid-2">
