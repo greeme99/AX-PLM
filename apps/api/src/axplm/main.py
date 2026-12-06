@@ -26,8 +26,8 @@ from .models import (
     FileUploadSession,
     FileVersion,
     IntegrationDelivery,
-    OutboxEvent,
     ObjectRelation,
+    OutboxEvent,
     PartMaster,
     PartRevision,
     SavedSearch,
@@ -1730,7 +1730,8 @@ def post_ai_query(
     return AiAnswer(
         answer=(
             f"권한 범위 내 근거 {len(citations)}건을 확인했습니다: {summary_items}. "
-            "본 결과는 온프레미스 검색 근거 기반 초안이며 승인·릴리스·데이터 변경을 수행하지 않습니다."
+            "본 결과는 온프레미스 검색 근거 기반 초안이며 "
+            "승인·릴리스·데이터 변경을 수행하지 않습니다."
         ),
         status="answered",
         confidence=0.85,
