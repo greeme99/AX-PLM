@@ -135,3 +135,12 @@
 - [x] 검색 회귀시험 통과(5 passed).
 - [x] API 전체 31개 시험 통과. B-03은 필요한 QMS PostgreSQL·Mock IdP 실행 전제 확인; A-PC hold 범위는 재기동하지 않고 기존 7/7 결과 유지.
 - [x] 최종 diff 검토: 검색 fallback 외 동작 변경 없이 최소 SQL 조건 2개와 회귀시험만 포함. Ruff format·검색 테스트 lint·diff 검사 통과.
+
+## 2026-12-06 1순위 QMS 연계 2단계(B-04·H-08) 및 2순위 G2-3 ECR/ECO·plm-web
+
+- [x] `collab/qms-plm/requests/REQ-QP-001-master-data.md` 전 항목(R1~R9) 공식 회신 및 `board.md`·`log.md` 갱신.
+- [x] Platform PLM 정본에 `R3`(`GET /products/:id/revisions?status=&asOf=`), `R6`(`GET /products?productGroup=`), `R2`(`Product.OBSOLETE` 활성 EBOM·미완료 ECR/ECO 참조 검사) 구현 및 `openapi.yaml` 0.4.0-g2-3 반영.
+- [x] G2-3 `EngineeringChange`·`ChangeImpact`·`ChangeAction` Prisma 스키마 및 `006_engineering_change.sql` 작성·`axedp` 적용.
+- [x] ECR/ECO 상태전이·SoD 403·원자적 Baseline Release·Outbox(`approved.v1`/`completed.v1`/`revision.released.v1`) 백엔드 구현.
+- [x] `apps/plm-web`에 EBOM·Where-used 및 ECR/ECO 변경관리 탭 UI 확장 및 Next.js 프로덕션 빌드 통과.
+- [x] `apps/plm` `prisma validate`·`tsc --noEmit`·`npm test`(59/59 PASS) 및 실 Keycloak(`:8081` `svc-qms-plm` + 3-actor) + 실 PostgreSQL 무우회 E2E(`h08-g23-real-keycloak-e2e.mjs` 7/7 PASS) 완료.

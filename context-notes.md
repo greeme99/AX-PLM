@@ -177,3 +177,14 @@ R-2(PLM 릴레이 2-대상 확장)의 **무우회 인수 기준**을 `wave3-e2e-
   - API audience(`axplm-api`) 토큰 매핑 정책 확정(표준 미규정).
 - **이월(미수정, 플랫폼 결정/백로그).** `deploy/compose.yml`, `.env.example`, `deploy/keycloak/axplm-realm.json`, `apps/api/scripts/compose_smoke.py`, `Source_Move/PLM-0*.md`는 standalone 프로비저닝/번들이라 보류. STD-ARC-01(FE Next.js), STD-ARC-02(BE NestJS+Prisma), STD-UI-07(ax-common.js)은 재플랫폼 과제.
 - **검증.** 값 치환 수정, 기존 테스트 옛 값 단언 없음. `.claude/rules/security.md`에 따라 인증 경계 변경은 security-reviewer 검토 권장. git commit/push는 별도 지시 시.
+
+## 2026-12-06 1순위(QMS 연계 2단계 B-04·H-08) 및 2순위(G2-3 ECR·ECO + plm-web) 완료
+
+- **1순위(QMS↔PLM B-04·H-08):** `collab/qms-plm/requests/REQ-QP-001-master-data.md` 전 항목(R1~R9) 회신 완료(`ANSWERED`), `board.md` B-04 DONE·`hold-list.md` H-08 DONE(B-PC) 반영. Platform PLM 정본에 `R3`(`GET /products/:id/revisions?status=&asOf=YYYY-MM-DD`, 달력 유효성 400 검증 포함), `R6`(`GET /products?productGroup=`), `R2`(`Product.OBSOLETE` 활성 EBOM·미완료 ECR/ECO 참조 검사) 구현.
+- **2순위(G2-3 ECR·ECO & plm-web):** `apps/plm`에 `006_engineering_change.sql` + Prisma 모델 3종(`EngineeringChange`, `ChangeImpact`, `ChangeAction`) + `EngineeringChangeModule`(ECR 생성/영향 Snapshot/제출/승인·반려 SoD 403/ECO 전환/Action 추적/시행 시작/원자적 Baseline Release 및 중앙 Catalog Outbox 3종 적재) 구현. `apps/plm-web`에 제품·Revision(`asOf`·`productGroup`), EBOM·Where-used, ECR/ECO 변경관리 3탭 UI 확장. `domains/core/contracts/openapi.yaml` 0.4.0-g2-3 갱신.
+- **검증:**
+  - `apps/plm`: `prisma generate` · `prisma validate` · `tsc --noEmit` · `npm test` **59/59 PASS · FAIL 0 · SKIP 0**.
+  - `apps/plm-web`: `tsc --noEmit` · `npm run build` **PASS**.
+  - 실 Keycloak(`:8081` `ax-enterprise`, `svc-qms-plm` `plm:viewer` + 3-actor RS256) + 실 PostgreSQL(`axedp`, `plm` 12테이블) + OIDC PLM API 무우회 E2E (`collab/qms-plm/tests/h08-g23-real-keycloak-e2e.mjs`) **7/7 PASS · FAIL 0 · SKIP 0**.
+  - `plm.outbox` 적재 확인: `com.ax.plm.engineering-change.approved.v1`(2), `com.ax.plm.engineering-change.completed.v1`(1), `com.ax.plm.revision.released.v1`(3).
+- **이월/유의:** `svc-qms-plm` 중앙 시드 스크립트(`AX-Platform/platform/infra/keycloak/`) 반영은 Platform Team(Claude) 소유 경계 준수로 별도 병합 요청으로 남김. git commit/push는 별도 지시 시 진행.

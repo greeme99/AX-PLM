@@ -1,8 +1,8 @@
-# AX-PLM 승인 Contract와 G2-2 EBOM Lifecycle 보완을 정의하며 중앙 패키지는 변경하지 않는다.
+# AX-PLM 승인 Contract와 G2-3 Engineering Change 및 QMS 연계 조회 보완을 정의하며 중앙 패키지는 변경하지 않는다.
 openapi: 3.1.0
 info:
   title: AX PLM Service API
-  version: 0.3.0-g2-2
+  version: 0.4.0-g2-3
   description: >
     Product·Revision·EBOM·Engineering Change·Engineering Document 메타데이터의
     독립 PLM 후보 계약이다. 모든 쓰기는 Idempotency-Key가 필수이고 오류는
@@ -39,6 +39,7 @@ paths:
       parameters:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/ProductStatus" } }
         - { name: productType, in: query, schema: { $ref: "#/components/schemas/ProductType" } }
+        - { name: productGroup, in: query, schema: { type: string, maxLength: 50 } }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
@@ -104,7 +105,10 @@ paths:
     get:
       tags: [Revisions]
       operationId: listProductRevisions
-      parameters: [{ $ref: "#/components/parameters/Id" }]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/RevisionStatus" } }
+        - { name: asOf, in: query, schema: { type: string, format: date }, description: "특정 일자(YYYY-MM-DD)에 유효한 Revision 필터" }
       responses:
         "200":
           description: Product Revision 목록
@@ -452,6 +456,49 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ChangeImpact" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/actions:
+    post:
+      tags: [EngineeringChanges]
+      operationId: addChangeAction
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActionCreate" }
+      responses:
+        "201":
+          description: ECO 시행 Action 등록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeAction" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-changes/{id}/actions/{actionId}:
+    patch:
+      tags: [EngineeringChanges]
+      operationId: updateChangeAction
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: actionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActionUpdate" }
+      responses:
+        "200":
+          description: ECO 시행 Action 상태 갱신
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeAction" }
         "409": { $ref: "#/components/responses/Conflict" }
         default: { $ref: "#/components/responses/Error" }
 
@@ -911,6 +958,21 @@ components:
         ownerId: { type: string, maxLength: 100 }
         dueAt: { type: string, format: date-time }
         status: { type: string, enum: [OPEN, IN_PROGRESS, COMPLETED, CANCELLED] }
+        resultRef: { type: string, maxLength: 200 }
+    ActionCreate:
+      type: object
+      required: [actionType, ownerId]
+      properties:
+        actionType: { type: string, enum: [CREATE_REVISION, UPDATE_EBOM, UPDATE_DOCUMENT, REQUEST_EXTERNAL_REVIEW] }
+        ownerId: { type: string, maxLength: 100 }
+        dueAt: { type: string, format: date-time }
+        resultRef: { type: string, maxLength: 200 }
+    ActionUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        status: { type: string, enum: [OPEN, IN_PROGRESS, COMPLETED, CANCELLED] }
+        dueAt: { type: string, format: date-time }
         resultRef: { type: string, maxLength: 200 }
 
     ApprovalCommand:
