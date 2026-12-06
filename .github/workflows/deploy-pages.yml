@@ -22,31 +22,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-
-      - name: Install dependencies
-        working-directory: apps/web
-        run: npm ci
-
-      - name: Build web for GitHub Pages
-        working-directory: apps/web
-        run: |
-          npx tsc -b
-          npx vite build --base=/AX-PLM/
-          cp dist/index.html dist/404.html
-
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload Pages artifact
+      - name: Upload Pages artifact (standalone AX-EP demo under docs/)
         uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/web/dist
+          path: docs
 
   deploy:
     environment:
