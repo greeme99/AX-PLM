@@ -845,6 +845,54 @@ async def put_file_upload_content(
 
 
 @app.get(
+    "/api/v1/document-revisions/{revision_id}/files/{file_id}/content",
+    tags=["documents"],
+)
+def download_document_file(
+    revision_id: str,
+    file_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> Response:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    file_version = db.scalar(
+        select(FileVersion).where(
+            FileVersion.id == file_id,
+            FileVersion.document_revision_id == revision_id,
+        )
+    )
+    if file_version is None:
+        raise DomainError("FILE_NOT_FOUND", "Document file version not found", status_code=404)
+    if file_version.scan_status != "CLEAN":
+        raise DomainError(
+            "FILE_NOT_CLEAN",
+            "Only CLEAN scanned files can be previewed or downloaded",
+            status_code=409,
+        )
+    content = b"".join(storage.iter_object(file_version.object_key))
+    db.add(
+        AuditEvent(
+            actor=principal.user_id,
+            action="FILE_DOWNLOADED",
+            entity_type="FileVersion",
+            entity_id=file_version.id,
+            reason=file_version.file_name,
+            correlation_id=correlation_id(request),
+        )
+    )
+    db.commit()
+    safe_name = file_version.file_name.replace('"', "")
+    return Response(
+        content=content,
+        media_type=file_version.content_type or "application/octet-stream",
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+    )
+
+
+@app.get(
     "/api/v1/file-upload-sessions/pending",
     response_model=list[FileUploadRead],
     tags=["documents"],

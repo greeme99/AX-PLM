@@ -1,5 +1,9 @@
 # AX-PLM 개발진척 리포트 변경 이력
 
+## v1.3.0 — 2026-12-07
+
+- 1~13순위 전 영역 완료 반영: QMS↔Platform PLM 정본 연계(`R1~R9`), G2-3 ECR/ECO·G2-4 EngineeringDocument·R1.2/R1.3 RoHS/REACH/EOL, 게이트 01 실 Compose 14/14 & 실 Keycloak PKCE SSO 3/3 통과, `/documents`·`/admin`·`/ai` UI 완성, 문서 이관 CLI·10k BOM 성능(p95 12.88ms)·DR 복구(RTO 5s), GitHub Actions CI & K8s HA 매니페스트.
+
 ## v1.2.0 — 2026-12-01
 
 - 상용 PLM 비교표에 기능별 상대 수준 `●○○`, `●●○`, `●●●`를 표시한다. 해당 기능의 최고 공개 범위는 `●●●`이며 동률을 허용한다.

@@ -1,0 +1,41 @@
+name: AX-PLM CI Quality & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API dependencies
+        working-directory: apps/api
+        run: pip install -e ".[dev]"
+      - name: Run pytest
+        working-directory: apps/api
+        run: pytest -q
+
+  web-test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install Web dependencies
+        working-directory: apps/web
+        run: npm ci
+      - name: Run Vitest unit tests
+        working-directory: apps/web
+        run: npm run test
+      - name: Typecheck & Vite build
+        working-directory: apps/web
+        run: npx tsc -b && npx vite build --base=/AX-PLM/

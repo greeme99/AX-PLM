@@ -175,6 +175,21 @@ export function DocumentsPage() {
             </table>
           </div>
           {activeRevision && <div style={{ marginTop: '1rem' }}><DocumentFileList revisionId={activeRevision.id} /></div>}
+          {revisions.length >= 2 && (
+            <div style={{ marginTop: '1rem', borderTop: '1px solid #e2e8f0', paddingTop: '0.75rem' }}>
+              <p className="eyebrow">REVISION COMPARE</p>
+              <div className="table-wrap" style={{ marginTop: '0.5rem' }}>
+                <table>
+                  <thead><tr><th>속성</th><th>최신 (Rev.{revisions[0].revision})</th><th>이전 (Rev.{revisions[1].revision})</th></tr></thead>
+                  <tbody>
+                    <tr><td>상태</td><td>{revisions[0].state}</td><td>{revisions[1].state}</td></tr>
+                    <tr><td>버전</td><td>v{revisions[0].version}</td><td>v{revisions[1].version}</td></tr>
+                    <tr><td>설명</td><td>{revisions[0].description ?? '—'}</td><td>{revisions[1].description ?? '—'}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </> : <p>왼쪽 목록에서 문서를 선택하면 리비전과 첨부 파일 버전을 관리할 수 있습니다.</p>}
       </aside>
     </div>

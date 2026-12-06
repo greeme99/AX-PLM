@@ -1,0 +1,138 @@
+# AX-PLM RKE2 / Kubernetes HA 배포 매니페스트 (API + Web + HPA + PDB)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: axplm-api
+  labels:
+    app: axplm-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: axplm-api
+  template:
+    metadata:
+      labels:
+        app: axplm-api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: api
+          image: ghcr.io/greeme99/axplm-api:latest
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: axplm-api-secrets
+          env:
+            - name: AXPLM_AUTH_MODE
+              value: oidc
+            - name: AXPLM_AUTO_CREATE_SCHEMA
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: axplm-api
+spec:
+  selector:
+    app: axplm-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: axplm-api-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: axplm-api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: axplm-api-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: axplm-api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: axplm-web
+  labels:
+    app: axplm-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: axplm-web
+  template:
+    metadata:
+      labels:
+        app: axplm-web
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/greeme99/axplm-web:latest
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: axplm-web
+spec:
+  selector:
+    app: axplm-web
+  ports:
+    - port: 80
+      targetPort: 8080

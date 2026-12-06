@@ -1,6 +1,9 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { createDocumentUpload, getDocumentFiles, getUploadSession, uploadDocumentContent } from '../api';
+import { authHeaders } from '../auth';
 import type { DocumentFileVersion } from '../types';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 const scanLabels: Record<DocumentFileVersion['scan_status'], string> = {
   CLEAN: '검사 통과',
@@ -14,11 +17,43 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+type PreviewState = { file: DocumentFileVersion; url: string; text?: string } | null;
+
 export function DocumentFileList({ revisionId }: { revisionId: string }) {
   const [files, setFiles] = useState<DocumentFileVersion[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState('');
+  const [preview, setPreview] = useState<PreviewState>(null);
+
+  const closePreview = () => {
+    setPreview((current) => {
+      if (current?.url) URL.revokeObjectURL(current.url);
+      return null;
+    });
+  };
+
+  useEffect(() => () => closePreview(), [revisionId]);
+
+  const openPreview = async (file: DocumentFileVersion) => {
+    closePreview();
+    setMessage('파일 미리보기를 불러오는 중입니다.');
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/document-revisions/${revisionId}/files/${file.id}/content`,
+        { headers: authHeaders() },
+      );
+      if (!response.ok) throw new Error('파일 미리보기를 불러오지 못했습니다.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const isText = file.content_type.startsWith('text/') || /\.(txt|csv|json|svg|step|stp|stl|obj)$/i.test(file.file_name);
+      const text = isText ? (await blob.text()).slice(0, 4000) : undefined;
+      setPreview({ file, url, text });
+      setMessage('');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '미리보기를 열지 못했습니다.');
+    }
+  };
 
   const refresh = async () => {
     const items = await getDocumentFiles(revisionId);
@@ -80,6 +115,29 @@ export function DocumentFileList({ revisionId }: { revisionId: string }) {
       <span>v{file.version} · {formatSize(file.size_bytes)}</span>
       <code title={file.sha256}>SHA-256 {file.sha256.slice(0, 12)}…</code>
       <span className={`file-scan file-scan--${file.scan_status.toLowerCase()}`}>{scanLabels[file.scan_status]}</span>
+      {file.scan_status === 'CLEAN' && (
+        <button className="button button--quiet" type="button" onClick={() => void openPreview(file)}>미리보기</button>
+      )}
     </li>)}</ul>}
+    {preview && (
+      <div className="panel" style={{ marginTop: '0.75rem' }} role="region" aria-label="도면·파일 미리보기">
+        <div className="panel__heading">
+          <div><p className="eyebrow">INLINE PREVIEW</p><h3>{preview.file.file_name} (v{preview.file.version})</h3></div>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <a className="button button--quiet" href={preview.url} download={preview.file.file_name}>다운로드</a>
+            <button className="button button--quiet" type="button" onClick={closePreview}>닫기</button>
+          </div>
+        </div>
+        {preview.file.content_type.startsWith('image/') ? (
+          <img src={preview.url} alt={preview.file.file_name} style={{ maxWidth: '100%', maxHeight: '360px', objectFit: 'contain' }} />
+        ) : preview.file.content_type === 'application/pdf' ? (
+          <iframe title={preview.file.file_name} src={preview.url} style={{ width: '100%', height: '380px', border: '1px solid #d9e1ed' }} />
+        ) : preview.text !== undefined ? (
+          <pre style={{ maxHeight: '320px', overflow: 'auto', padding: '0.75rem', background: '#f8fafc', fontSize: '0.8rem' }}>{preview.text}</pre>
+        ) : (
+          <p className="footnotes">브라우저 직접 렌더링 미지원 형식({preview.file.content_type})입니다. 다운로드 버튼을 사용하세요.</p>
+        )}
+      </div>
+    )}
   </div>;
 }
