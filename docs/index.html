@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AX-PLM | Product Lifecycle Management &amp; Digital Thread (Interactive Demo)</title>
+  <style>
+    :root {
+      --navy: #1B2A4A;
+      --navy-dark: #13203A;
+      --navy-light: #263B66;
+      --bg: #F5F7FA;
+      --surface: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+      --blue: #2563EB;
+      --blue-bg: #EFF6FF;
+      --indigo: #4F46E5;
+      --indigo-bg: #EEF2FF;
+      --green: #16A34A;
+      --green-bg: #F0FDF4;
+      --red: #DC2626;
+      --red-bg: #FEF2F2;
+      --amber: #D97706;
+      --amber-bg: #FFFBEB;
+      --gray: #6B7280;
+      --gray-bg: #F3F4F6;
+      --purple: #7C3AED;
+      --purple-bg: #F5F3FF;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .top-header {
+      background: var(--navy); color: #fff; height: 52px; padding: 0 20px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand strong { font-size: 17px; letter-spacing: 0.3px; }
+    .brand .sub { font-size: 12px; color: #CBD5E1; }
+    .demo-pill {
+      font-size: 11px; font-weight: 600; color: #DDD6FE;
+      border: 1px solid #A78BFA; background: rgba(124, 58, 237, 0.22);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .top-tools { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #E2E8F0; }
+    .search-box {
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 6px; color: #fff; padding: 5px 10px; font-size: 13px; width: 230px;
+    }
+    .search-box::placeholder { color: #CBD5E1; }
+    .role-select {
+      background: var(--navy-dark); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer;
+    }
+    .mod-nav {
+      background: var(--navy-dark); color: #CBD5E1; height: 40px; padding: 0 20px;
+      display: flex; align-items: center; gap: 4px; overflow-x: auto;
+    }
+    .mod-nav button {
+      background: transparent; border: none; color: #CBD5E1;
+      padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      cursor: pointer; white-space: nowrap;
+    }
+    .mod-nav button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .mod-nav button.active { background: var(--blue); color: #fff; font-weight: 600; }
+
+    .shell { display: flex; min-height: calc(100vh - 92px); }
+    .sidebar {
+      width: 240px; flex-shrink: 0; background: var(--surface);
+      border-right: 1px solid var(--border); padding: 16px 12px;
+    }
+    .sidebar-head { padding: 0 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+    .sidebar-head strong { display: block; font-size: 15px; color: var(--navy); }
+    .sidebar-head small { font-size: 12px; color: var(--muted); }
+    .side-group { margin-bottom: 14px; }
+    .side-group h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); padding: 0 8px 6px; }
+    .side-item {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; background: transparent; border: none; text-align: left;
+      padding: 7px 10px; border-radius: 6px; font-size: 13px; color: var(--text); cursor: pointer;
+    }
+    .side-item:hover { background: var(--bg); }
+    .side-item.active { background: var(--blue-bg); color: var(--blue); font-weight: 600; }
+    .side-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--gray-bg); color: var(--gray); }
+    .side-item.active .side-tag { background: #DBEAFE; color: var(--blue); }
+
+    .canvas { flex: 1; padding: 20px 24px 40px; max-width: 1440px; width: 100%; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+    .page-head h1 { font-size: 20px; font-weight: 600; color: var(--navy); }
+    .page-head p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    .banner {
+      display: none; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px;
+      font-size: 13px; border: 1px solid; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .banner.show { display: flex; }
+    .banner.info { background: var(--blue-bg); border-color: #BFDBFE; color: #1E40AF; }
+    .banner.success { background: var(--green-bg); border-color: #BBF7D0; color: #166534; }
+    .banner.warn { background: var(--amber-bg); border-color: #FDE68A; color: #92400E; }
+    .banner.error { background: var(--red-bg); border-color: #FECACA; color: #991B1B; }
+    .banner button { background: transparent; border: none; font-size: 16px; cursor: pointer; color: inherit; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .kpi-card .label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .kpi-card .val { font-size: 24px; font-weight: 700; margin-top: 6px; color: var(--navy); }
+    .kpi-card .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
+    .panel-head h2 { font-size: 16px; font-weight: 600; color: var(--navy); }
+    .panel-head .hint { font-size: 12px; color: var(--muted); }
+
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .b-blue { background: var(--blue-bg); color: var(--blue); }
+    .b-indigo { background: var(--indigo-bg); color: var(--indigo); }
+    .b-green { background: var(--green-bg); color: var(--green); }
+    .b-red { background: var(--red-bg); color: var(--red); }
+    .b-amber { background: var(--amber-bg); color: var(--amber); }
+    .b-gray { background: var(--gray-bg); color: var(--gray); }
+    .b-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid #C4B5FD; }
+
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #F8FAFC; color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
+    tr:hover td { background: #F8FAFC; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { background: var(--bg); }
+    .btn-primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .btn-primary:hover { background: var(--navy-light); }
+    .btn-blue { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-green { background: var(--green); color: #fff; border-color: var(--green); }
+    .btn-red { background: var(--red); color: #fff; border-color: var(--red); }
+
+    .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 130px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field input, .field select { padding: 6px 9px; border: 1px solid #CBD5E1; border-radius: 6px; font-size: 13px; font-family: inherit; }
+
+    .bom-tree { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .bom-node {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+      margin-bottom: 6px; background: #fff; cursor: pointer;
+    }
+    .bom-node:hover { border-color: var(--blue); background: var(--blue-bg); }
+    .bom-l1 { margin-left: 22px; }
+    .bom-l2 { margin-left: 44px; }
+
+    .view { display: none; }
+    .view.active { display: block; }
+    @media (max-width: 1100px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+      .sidebar { width: 200px; }
+    }
+    @media (max-width: 780px) {
+      .sidebar { display: none; }
+      .search-box { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand">
+      <strong>AX-PLM</strong>
+      <span class="sub">Product Lifecycle Management · EBOM · ECO · Digital Thread</span>
+      <span class="demo-pill">Static Demo · On-Prem PLM</span>
+    </div>
+    <div class="top-tools">
+      <input id="globalSearch" class="search-box" type="search" placeholder="⌕ 품번, 리비전, ECO, 도면 검색" />
+      <select id="roleSelect" class="role-select" title="PLM 승인 역할 전환">
+        <option value="plm.engineer">plm.engineer (설계 · 작성)</option>
+        <option value="plm.ccb">plm.ccb (변경위원회 · 승인/릴리스)</option>
+        <option value="plm.viewer">plm.viewer (조회 전용)</option>
+      </select>
+    </div>
+  </header>
+
+  <nav class="mod-nav" aria-label="PLM 업무 메뉴">
+    <button class="active" data-view="overview">Digital Thread 관제</button>
+    <button data-view="parts">품목 · 리비전</button>
+    <button data-view="ebom">EBOM · 역전개(Where-Used)</button>
+    <button data-view="eco">ECR/ECO · 승인 Inbox</button>
+    <button data-view="docs">문서 · 도면 · 감사이력</button>
+  </nav>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <strong>AX-PLM Workspace</strong>
+        <small>FastAPI · NATS · OpenSearch</small>
+      </div>
+      <div class="side-group">
+        <h3>제품 데이터</h3>
+        <button class="side-item active" data-view="overview"><span>• Digital Thread 관제</span><span class="side-tag">KPI</span></button>
+        <button class="side-item" data-view="parts"><span>• 품목 · 리비전</span><span class="side-tag">ETag</span></button>
+        <button class="side-item" data-view="ebom"><span>• EBOM · Where-Used</span><span class="side-tag">BOM</span></button>
+      </div>
+      <div class="side-group">
+        <h3>변경 · 문서 · 감사</h3>
+        <button class="side-item" data-view="eco"><span>• ECR/ECO · 승인 Inbox</span><span class="side-tag">CCB</span></button>
+        <button class="side-item" data-view="docs"><span>• 문서 · 도면 · 감사</span><span class="side-tag">SHA-256</span></button>
+      </div>
+    </aside>
+
+    <main class="canvas">
+      <div id="banner" class="banner" role="alert">
+        <span id="bannerText"></span>
+        <button onclick="hideBanner()" aria-label="닫기">×</button>
+      </div>
+
+      <!-- 1. OVERVIEW -->
+      <section id="view-overview" class="view active">
+        <div class="page-head">
+          <div>
+            <h1>AX-PLM Digital Thread 관제 대시보드</h1>
+            <p>품목·리비전, EBOM, ECR/ECO 승인, 도면 불변성(SHA-256) 및 MDM·QMS 전사 연계 현황</p>
+          </div>
+          <button class="btn btn-blue" onclick="switchView('eco')">승인 Inbox 열기 →</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="label"><span>등록 품목 / 릴리스 리비전</span><span class="badge b-green">불변 보장</span></div>
+            <div class="val num" id="kpiParts">6건</div>
+            <div class="sub">RELEASED 4 · IN_REVIEW 1 · IN_WORK 1</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label"><span>진행 중 ECR / ECO</span><span class="badge b-amber" id="kpiEcoBadge">승인대기</span></div>
+            <div class="val num" id="kpiEco">2건</div>
+            <div class="sub">CCB 승인 대기 및 영향분석 완료</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label"><span>통제 문서 · CAD 도면</span><span class="badge b-blue">ClamAV PASS</span></div>
+            <div class="val num">4건</div>
+            <div class="sub">MinIO + SHA-256 해시 결속</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label"><span>MDM EBOM 위임 · QMS 연계</span><span class="badge b-green">C3 PASS</span></div>
+            <div class="val num">100%</div>
+            <div class="sub">bom-projection · DEC-QP-001</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>월별 ECO 처리 · 릴리스 추이</h2>
+              <span class="hint">파랑: 접수 ECR/ECO · 초록: 릴리스 완료</span>
+            </div>
+            <svg id="ecoSvg" viewBox="0 0 520 210" width="100%" height="210" aria-label="ECO 처리 추이"></svg>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>전사 연계 계약 (ADR-025 · DEC-QP-001)</h2>
+              <span class="badge b-green">Outbox / NATS</span>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>연계 대상</th><th>계약 / 경로</th><th>상태</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>AX-MDM</strong></td><td><code>POST /internal/plm/bom-projection</code> (EBOM v2 위임)</td><td><span class="badge b-green">ACTIVE</span></td></tr>
+                  <tr><td><strong>AX-QMS</strong></td><td><code>GET /parts · /revisions · /search</code> (B-03 7/7)</td><td><span class="badge b-green">ACTIVE</span></td></tr>
+                  <tr><td><strong>NATS JetStream</strong></td><td><code>plm.eco.released.v1</code> (Transactional Outbox + DLQ)</td><td><span class="badge b-blue">READY</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. PARTS & REVISIONS -->
+      <section id="view-parts" class="view">
+        <div class="page-head">
+          <div>
+            <h1>품목 · 리비전 관리 (ETag 낙관적 잠금 · 릴리스 불변성)</h1>
+            <p>릴리스(RELEASED)된 리비전은 직접 수정할 수 없으며, 신규 리비전(Rev Up) 또는 ECO를 통해서만 변경합니다.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>신규 품목 등록</h2></div>
+          <form id="partForm" class="form-row">
+            <div class="field"><label>품번 *</label><input id="fPartNo" placeholder="예: PRT-CTRL-204" required /></div>
+            <div class="field"><label>품명 *</label><input id="fPartName" placeholder="예: 전원 필터 모듈" required /></div>
+            <div class="field"><label>유형</label><select id="fPartType"><option value="ASSEMBLY">ASSEMBLY</option><option value="PCB">PCB</option><option value="COMPONENT">COMPONENT</option></select></div>
+            <button type="submit" class="btn btn-primary">+ 품목 등록 (Rev A)</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>품번</th><th>품명</th><th>유형</th><th>리비전</th><th>ETag</th><th>상태</th><th>액션</th></tr></thead>
+              <tbody id="partTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. EBOM & WHERE-USED -->
+      <section id="view-ebom" class="view">
+        <div class="page-head">
+          <div>
+            <h1>EBOM 정전개 · 역전개 (Where-Used) · MDM 위임</h1>
+            <p>트리 노드를 클릭하면 해당 부품이 사용된 상위 제품(역전개)과 영향 범위를 즉시 조회합니다.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" onclick="checkCycle()">↻ 순환 참조 검증</button>
+            <button class="btn btn-green" onclick="delegateMdm()">⚡ MDM EBOM 릴리스 위임 (C3)</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2>EBOM 다단계 정전개 (PRD-E2E-001 Rev B)</h2><span class="hint">항목 클릭 시 우측 Where-Used 조회</span></div>
+            <div class="bom-tree" id="bomTree"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>역전개 (Where-Used) &amp; Digital Thread</h2><span class="badge b-indigo" id="wuTarget">RM-E2E-001</span></div>
+            <div id="wuResult"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. ECR/ECO & APPROVAL INBOX -->
+      <section id="view-eco" class="view">
+        <div class="page-head">
+          <div>
+            <h1>ECR / ECO 변경 관리 &amp; 역할별 승인 Inbox</h1>
+            <p>상단 역할을 <code>plm.ccb</code>로 선택하면 승인 대기 중인 ECO를 최종 승인·릴리스할 수 있습니다.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>신규 ECO 기안</h2></div>
+          <form id="ecoForm" class="form-row">
+            <div class="field"><label>대상 품번</label><select id="fEcoPart"><option value="PRD-E2E-001">PRD-E2E-001 제어모듈</option><option value="SEMI-E2E-001">SEMI-E2E-001 메인PCB</option><option value="RM-E2E-001">RM-E2E-001 MCU 칩셋</option></select></div>
+            <div class="field" style="flex:1;min-width:220px;"><label>변경 사유 *</label><input id="fEcoTitle" placeholder="예: 방열판 두께 1.2mm → 1.5mm 설계 변경" required /></div>
+            <button type="submit" class="btn btn-primary">+ ECO 기안</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>ECO 목록 및 승인 Inbox</h2><span class="hint">승인 시 감사 이벤트 + Outbox(plm.eco.released.v1) 동시 기록</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>ECO 번호</th><th>대상 품번</th><th>변경 내용</th><th>영향 상위품목</th><th>상태</th><th>CCB 의사결정</th></tr></thead>
+              <tbody id="ecoTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. DOCS & AUDIT -->
+      <section id="view-docs" class="view">
+        <div class="page-head">
+          <div>
+            <h1>통제 문서 · CAD 도면 (MinIO · SHA-256) &amp; 감사 이력</h1>
+            <p>모든 도면 리비전은 SHA-256 해시와 악성코드 검사(ClamAV)를 거쳐 릴리스 후 불변으로 보관됩니다.</p>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head"><h2>품목–문서 Digital Thread</h2></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>문서번호</th><th>파일명</th><th>연결 품번</th><th>SHA-256 (앞 12자)</th><th>상태</th></tr></thead>
+                <tbody>
+                  <tr><td class="num">DOC-CAD-001</td><td>PRD-E2E-001_RevB.step</td><td class="num">PRD-E2E-001</td><td><code>a94f3c81e20b</code></td><td><span class="badge b-green">RELEASED</span></td></tr>
+                  <tr><td class="num">DOC-SCH-014</td><td>MAIN-PCB-SCH_RevB.pdf</td><td class="num">SEMI-E2E-001</td><td><code>71d29f4a08c1</code></td><td><span class="badge b-green">RELEASED</span></td></tr>
+                  <tr><td class="num">DOC-SPC-009</td><td>MCU-32BIT-Datasheet.pdf</td><td class="num">RM-E2E-001</td><td><code>4b8e110c9a3f</code></td><td><span class="badge b-green">RELEASED</span></td></tr>
+                  <tr><td class="num">DOC-ECO-022</td><td>Thermal_Sim_Report.pdf</td><td class="num">PRD-E2E-001</td><td><code>f02c77ab51d9</code></td><td><span class="badge b-blue">IN_REVIEW</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>감사 추적 타임라인 (Audit Log)</h2></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>시각</th><th>행위자</th><th>이벤트</th><th>대상</th></tr></thead>
+                <tbody id="auditTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // AX-PLM 정적 데모 상태 및 리비전/EBOM/Where-Used/ECO 승인 인터랙션
+    const state = {
+      role: "plm.engineer",
+      parts: [
+        { no: "PRD-E2E-001", name: "산업용 제어모듈 v1", type: "ASSEMBLY", rev: "B", etag: 'W/"12"', status: "RELEASED" },
+        { no: "PRD-INV-200", name: "인버터 드라이브 보드", type: "ASSEMBLY", rev: "A", etag: 'W/"7"', status: "RELEASED" },
+        { no: "SEMI-E2E-001", name: "메인 PCB 어셈블리", type: "PCB", rev: "B", etag: 'W/"9"', status: "RELEASED" },
+        { no: "RM-E2E-001", name: "MCU 제어 칩셋 32-bit", type: "COMPONENT", rev: "A", etag: 'W/"4"', status: "RELEASED" },
+        { no: "RM-HSG-01", name: "알루미늄 방열 하우징", type: "COMPONENT", rev: "C", etag: 'W/"5"', status: "IN_REVIEW" },
+        { no: "PRT-PWR-099", name: "차세대 SMPS 모듈", type: "ASSEMBLY", rev: "A", etag: 'W/"2"', status: "IN_WORK" }
+      ],
+      bom: [
+        { lvl: 0, no: "PRD-E2E-001", name: "산업용 제어모듈 v1", qty: "1 EA", rev: "B" },
+        { lvl: 1, no: "SEMI-E2E-001", name: "메인 PCB 어셈블리", qty: "1 EA", rev: "B" },
+        { lvl: 2, no: "RM-E2E-001", name: "MCU 제어 칩셋 32-bit", qty: "2 EA", rev: "A" },
+        { lvl: 2, no: "RM-CAP-10", name: "적층 세라믹 커패시터", qty: "12 EA", rev: "A" },
+        { lvl: 1, no: "RM-HSG-01", name: "알루미늄 방열 하우징", qty: "1 EA", rev: "C" }
+      ],
+      whereUsed: {
+        "PRD-E2E-001": [{ parent: "(최상위 완제품)", qty: "-", eco: "ECO-2026-019" }],
+        "SEMI-E2E-001": [{ parent: "PRD-E2E-001 (Rev B)", qty: "1 EA", eco: "ECO-2026-019" }],
+        "RM-E2E-001": [{ parent: "SEMI-E2E-001 (Rev B)", qty: "2 EA", eco: "ECO-2026-021" }, { parent: "PRD-INV-200 (Rev A)", qty: "1 EA", eco: "ECO-2026-015" }],
+        "RM-CAP-10": [{ parent: "SEMI-E2E-001 (Rev B)", qty: "12 EA", eco: "-" }],
+        "RM-HSG-01": [{ parent: "PRD-E2E-001 (Rev B)", qty: "1 EA", eco: "ECO-2026-022" }]
+      },
+      ecos: [
+        { id: "ECO-2026-022", part: "RM-HSG-01", title: "방열 하우징 핀 두께 1.2 → 1.5mm 개선", impact: "PRD-E2E-001 (1개 완제품)", status: "PENDING_APPROVAL" },
+        { id: "ECO-2026-021", part: "RM-E2E-001", title: "MCU 펌웨어 부트로더 v2.1 적용 및 대체소자 승인", impact: "SEMI-E2E-001, PRD-INV-200 (2개)", status: "PENDING_APPROVAL" },
+        { id: "ECO-2026-019", part: "PRD-E2E-001", title: "EBOM v2 릴리스 및 MDM 전사 동기화", impact: "전 모듈 (MDM→ERP/MES/QMS)", status: "RELEASED" }
+      ],
+      audits: [
+        { ts: "2026-12-06 14:20", actor: "plm.ccb", ev: "ECO_RELEASED", target: "ECO-2026-019 (PRD-E2E-001)" },
+        { ts: "2026-12-06 13:05", actor: "plm.engineer", ev: "MDM_BOM_PROJECTION", target: "PRD-E2E-001 Rev B → MDM" },
+        { ts: "2026-12-06 11:12", actor: "plm.engineer", ev: "DOC_SHA256_VERIFIED", target: "DOC-CAD-001 (ClamAV PASS)" }
+      ]
+    };
+
+    function showBanner(type, text) {
+      const el = document.getElementById("banner");
+      el.className = "banner show " + type;
+      document.getElementById("bannerText").textContent = text;
+    }
+    function hideBanner() { document.getElementById("banner").classList.remove("show"); }
+
+    function switchView(id) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.getElementById("view-" + id).classList.add("active");
+      document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === id));
+      if (id === "overview") renderEcoChart();
+    }
+    document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => switchView(b.dataset.view)));
+    document.getElementById("roleSelect").addEventListener("change", (e) => {
+      state.role = e.target.value;
+      showBanner("info", `역할이 ${state.role}로 전환되었습니다.`);
+      renderEcos();
+    });
+    document.getElementById("globalSearch").addEventListener("input", () => { renderParts(); renderEcos(); });
+
+    function stBadge(s) {
+      const m = { RELEASED: "b-green", IN_REVIEW: "b-blue", PENDING_APPROVAL: "b-amber", IN_WORK: "b-gray", REJECTED: "b-red" };
+      return `<span class="badge ${m[s] || "b-gray"}">${s}</span>`;
+    }
+
+    function renderEcoChart() {
+      const data = [
+        { m: "07월", open: 9, rel: 7 }, { m: "08월", open: 12, rel: 10 }, { m: "09월", open: 8, rel: 8 },
+        { m: "10월", open: 14, rel: 11 }, { m: "11월", open: 11, rel: 10 }, { m: "12월", open: 6, rel: 4 }
+      ];
+      const svg = document.getElementById("ecoSvg");
+      let bars = "";
+      data.forEach((d, i) => {
+        const x = 42 + i * 76;
+        const h1 = (d.open / 16) * 145, h2 = (d.rel / 16) * 145;
+        bars += `<rect x="${x}" y="${175 - h1}" width="22" height="${h1}" rx="3" fill="#2563EB" opacity="0.85"/>
+                 <rect x="${x + 26}" y="${175 - h2}" width="22" height="${h2}" rx="3" fill="#16A34A" opacity="0.88"/>
+                 <text x="${x + 24}" y="194" text-anchor="middle" font-size="11" fill="#64748B">${d.m}</text>`;
+      });
+      svg.innerHTML = `<line x1="28" y1="175" x2="500" y2="175" stroke="#CBD5E1"/>${bars}`;
+    }
+
+    function renderParts() {
+      const q = (document.getElementById("globalSearch").value || "").toLowerCase();
+      document.getElementById("kpiParts").textContent = state.parts.length + "건";
+      document.getElementById("partTbody").innerHTML = state.parts
+        .filter(p => !q || (p.no + p.name + p.type).toLowerCase().includes(q))
+        .map((p, i) => `<tr>
+          <td class="num"><strong>${p.no}</strong></td><td>${p.name}</td><td>${p.type}</td>
+          <td class="num">Rev ${p.rev}</td><td><code>${p.etag}</code></td><td>${stBadge(p.status)}</td>
+          <td>${p.status === "RELEASED" ? `<button class="btn" onclick="revUp(${i})">Rev Up</button>` : `<button class="btn btn-blue" onclick="promotePart(${i})">다음 상태</button>`}</td>
+        </tr>`).join("");
+    }
+    function revUp(i) {
+      const p = state.parts[i];
+      const nextRev = String.fromCharCode(p.rev.charCodeAt(0) + 1);
+      state.parts.unshift({ ...p, rev: nextRev, etag: 'W/"1"', status: "IN_WORK" });
+      addAudit("PART_REV_UP", `${p.no} Rev ${p.rev} → Rev ${nextRev}`);
+      renderParts();
+      showBanner("success", `${p.no}의 릴리스 불변성을 유지하며 신규 리비전 Rev ${nextRev}(IN_WORK)를 생성했습니다.`);
+    }
+    function promotePart(i) {
+      const p = state.parts[i];
+      if (p.status === "IN_WORK") { p.status = "IN_REVIEW"; showBanner("info", `${p.no} Rev ${p.rev}가 검토 요청(IN_REVIEW)되었습니다.`); }
+      else if (p.status === "IN_REVIEW") {
+        if (state.role !== "plm.ccb") return showBanner("warn", "403 Forbidden: 리비전 릴리스는 plm.ccb 역할로 전환 후 승인해야 합니다.");
+        p.status = "RELEASED"; addAudit("PART_RELEASED", `${p.no} Rev ${p.rev}`);
+        showBanner("success", `${p.no} Rev ${p.rev}가 RELEASED(불변) 상태로 확정되었습니다.`);
+      }
+      renderParts();
+    }
+    document.getElementById("partForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const no = document.getElementById("fPartNo").value.trim();
+      state.parts.unshift({ no, name: document.getElementById("fPartName").value.trim(), type: document.getElementById("fPartType").value, rev: "A", etag: 'W/"1"', status: "IN_WORK" });
+      addAudit("PART_CREATED", `${no} Rev A`);
+      document.getElementById("fPartNo").value = ""; document.getElementById("fPartName").value = "";
+      renderParts();
+      showBanner("success", `신규 품목 ${no} (Rev A)가 등록되었습니다.`);
+    });
+
+    function renderBom() {
+      document.getElementById("bomTree").innerHTML = state.bom.map(b => `
+        <div class="bom-node ${b.lvl === 1 ? "bom-l1" : b.lvl === 2 ? "bom-l2" : ""}" onclick="showWhereUsed('${b.no}')">
+          <span>${b.lvl === 0 ? "📦" : b.lvl === 1 ? "├─ 🔧" : "│  └─ 🔹"} <strong>${b.no}</strong> · ${b.name} (Rev ${b.rev})</span>
+          <span class="badge b-gray num">${b.qty}</span>
+        </div>`).join("");
+    }
+    function showWhereUsed(no) {
+      document.getElementById("wuTarget").textContent = no;
+      const rows = state.whereUsed[no] || [];
+      document.getElementById("wuResult").innerHTML = `<div class="tbl-wrap"><table>
+        <thead><tr><th>상위 사용 품목 (Where-Used)</th><th>소요량</th><th>관련 ECO</th></tr></thead>
+        <tbody>${rows.map(r => `<tr><td><strong>${r.parent}</strong></td><td class="num">${r.qty}</td><td><code>${r.eco}</code></td></tr>`).join("")}</tbody>
+      </table></div>`;
+    }
+    function checkCycle() { showBanner("success", "EBOM 순환 참조 검증 통과 (Cycle = 0, 최대 깊이 3레벨, 중복 라인 0건)."); }
+    function delegateMdm() {
+      addAudit("MDM_BOM_PROJECTION", "PRD-E2E-001 Rev B → MDM Outbox Fan-Out");
+      showBanner("success", "POST /api/v1/internal/plm/bom-projection 위임 완료! MDM이 mdm.bom.released.v1을 전 모듈로 전파했습니다.");
+    }
+
+    function renderEcos() {
+      const q = (document.getElementById("globalSearch").value || "").toLowerCase();
+      document.getElementById("kpiEco").textContent = state.ecos.filter(e => e.status === "PENDING_APPROVAL").length + "건";
+      document.getElementById("ecoTbody").innerHTML = state.ecos
+        .filter(e => !q || (e.id + e.part + e.title).toLowerCase().includes(q))
+        .map((e, i) => `<tr>
+          <td class="num"><strong>${e.id}</strong></td><td class="num">${e.part}</td><td>${e.title}</td>
+          <td style="font-size:12px;color:var(--muted)">${e.impact}</td>
+          <td>${stBadge(e.status)}</td>
+          <td>${e.status === "PENDING_APPROVAL"
+            ? `<button class="btn btn-green" onclick="decideEco(${i},'RELEASED')">승인·릴리스</button> <button class="btn btn-red" onclick="decideEco(${i},'REJECTED')">반려</button>`
+            : "-"}</td>
+        </tr>`).join("");
+    }
+    function decideEco(i, next) {
+      if (state.role !== "plm.ccb") return showBanner("warn", "403 Forbidden: ECO 최종 승인·반려는 상단 역할을 plm.ccb로 전환한 뒤 수행하세요.");
+      const e = state.ecos[i];
+      e.status = next;
+      addAudit(next === "RELEASED" ? "ECO_RELEASED" : "ECO_REJECTED", `${e.id} (${e.part})`);
+      renderEcos();
+      showBanner(next === "RELEASED" ? "success" : "warn", next === "RELEASED"
+        ? `${e.id} 승인·릴리스 완료! 감사 이벤트 + NATS Outbox(plm.eco.released.v1)가 기록되었습니다.`
+        : `${e.id}가 반려(REJECTED)되었습니다.`);
+    }
+    document.getElementById("ecoForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = "ECO-2026-" + String(23 + state.ecos.length).padStart(3, "0");
+      const part = document.getElementById("fEcoPart").value;
+      state.ecos.unshift({ id, part, title: document.getElementById("fEcoTitle").value.trim(), impact: "상위 BOM 자동 영향분석 완료", status: "PENDING_APPROVAL" });
+      addAudit("ECO_CREATED", `${id} (${part})`);
+      document.getElementById("fEcoTitle").value = "";
+      renderEcos();
+      showBanner("success", `${id}가 기안되어 CCB 승인 Inbox에 등록되었습니다.`);
+    });
+
+    function addAudit(ev, target) {
+      state.audits.unshift({ ts: "방금 전", actor: state.role, ev, target });
+      renderAudits();
+    }
+    function renderAudits() {
+      document.getElementById("auditTbody").innerHTML = state.audits.map(a => `<tr>
+        <td class="num">${a.ts}</td><td><code>${a.actor}</code></td><td><span class="badge b-blue">${a.ev}</span></td><td>${a.target}</td>
+      </tr>`).join("");
+    }
+
+    renderEcoChart(); renderParts(); renderBom(); showWhereUsed("RM-E2E-001"); renderEcos(); renderAudits();
+  </script>
+</body>
+</html>
