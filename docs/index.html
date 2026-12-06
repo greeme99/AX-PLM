@@ -72,6 +72,51 @@
     }
     .recent-chip.home { background: #fff; color: var(--muted); border-color: var(--border); }
     .recent-chip:hover { background: #DBEAFE; }
+    /* STD-UI-04 공식 다크 팔레트 + STD-UI-06 사용자 메뉴 + STD-UI-09 알람 종 */
+    html.ax-dark { --bg: #0f1117; --surface: #1a1d27; --border: #2e3352; --text: #e2e6f0; --muted: #8a92b2; }
+    html.ax-dark th, html.ax-dark tr:hover td { background: #22263a; }
+    html.ax-dark .bom-node { background: #1a1d27; }
+    .ax-bell-wrap, .ax-user-wrap { position: relative; display: inline-flex; align-items: center; }
+    .ax-bell-btn {
+      position: relative; background: transparent; border: 0; color: #E2E8F0;
+      width: 30px; height: 30px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ax-bell-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .ax-bell-badge {
+      position: absolute; top: 0; right: 0; min-width: 15px; height: 15px; padding: 0 3px;
+      border-radius: 999px; background: #EF4444; color: #fff; font-size: 9px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ax-user-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0;
+      border-radius: 6px; background: transparent; color: #E2E8F0; cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    .ax-user-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .ax-avatar {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--blue); color: #fff;
+      font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ax-drop {
+      position: absolute; right: 0; top: calc(100% + 6px); width: 270px; background: #fff; color: #0F172A;
+      border: 1px solid #D9E1ED; border-radius: 8px; box-shadow: 0 12px 30px rgba(0,0,0,0.22); z-index: 900; overflow: hidden;
+    }
+    .ax-drop[hidden] { display: none; }
+    .ax-drop-card { padding: 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; gap: 10px; }
+    .ax-drop-ini { width: 34px; height: 34px; border-radius: 50%; background: #1976D2; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ax-drop-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 12px; border: 0; background: #fff; color: #1E293B; font-size: 12px; text-align: left; cursor: pointer;
+    }
+    .ax-drop-btn:hover { background: #F8FAFC; }
+    .ax-drop-btn.danger { color: #DC2626; }
+    .ax-drop-sec { padding: 6px 12px; font-size: 10px; font-weight: 700; color: #64748B; background: #F8FAFC; border-top: 1px solid #E2E8F0; border-bottom: 1px solid #F1F5F9; }
+    .ax-modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+    .ax-modal-bg[hidden] { display: none; }
+    .ax-modal { background: #fff; color: #0F172A; border-radius: 10px; width: 480px; max-width: 94vw; padding: 18px 20px; box-shadow: 0 16px 40px rgba(0,0,0,0.28); }
+    .ax-modal h3 { font-size: 15px; margin-bottom: 12px; color: var(--navy); }
+    .ax-modal dl { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; font-size: 12.5px; }
+    .ax-modal dt { color: #64748B; }
+    .ax-ro-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #F1F5F9; color: #475569; font-weight: 600; }
     .top-tools { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #E2E8F0; }
     .search-box {
       background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18);
@@ -228,11 +273,37 @@
     <div class="top-tools">
       <input id="globalSearch" class="search-box" type="search" placeholder="⌕ 제품, Revision, BOM, ECR/ECO 검색" />
       <a class="ep-home-btn" href="https://github.com/greeme99/AX-EP" target="_blank" rel="noopener">🏠 AX-EP</a>
-      <select id="roleSelect" class="role-select" title="PLM 승인 역할 전환">
-        <option value="plm.engineer">plm.engineer (설계 · 작성)</option>
-        <option value="plm.ccb">plm.ccb (변경위원회 · 승인/릴리스)</option>
-        <option value="plm.viewer">plm.viewer (조회 전용)</option>
-      </select>
+      <div class="ax-bell-wrap">
+        <button class="ax-bell-btn" onclick="toggleDrop('bellDrop')" title="공지·알람 센터 (STD-UI-09)">🔔<span class="ax-bell-badge">2</span></button>
+        <div id="bellDrop" class="ax-drop" hidden>
+          <div class="ax-drop-sec">공지·업무 알람 (STD-UI-09)</div>
+          <button class="ax-drop-btn" onclick="switchView('eco');closeDrops()"><span><strong>[승인]</strong> ECO-2026-022 CCB 대기</span><span class="badge b-amber">대기</span></button>
+          <button class="ax-drop-btn" onclick="switchView('ebom');closeDrops()"><span><strong>[연계]</strong> MDM EBOM v2 위임 완료</span><span class="badge b-green">완료</span></button>
+        </div>
+      </div>
+      <div class="ax-user-wrap">
+        <button class="ax-user-btn" onclick="toggleDrop('userDrop')" title="사용자 정보 및 설정 (STD-UI-06)">
+          <span class="ax-avatar" id="userAvatar">한</span>
+          <span id="userLabel">한설계 (plm.engineer)</span>
+          <span>▾</span>
+        </button>
+        <div id="userDrop" class="ax-drop" hidden>
+          <div class="ax-drop-card">
+            <div class="ax-drop-ini" id="dropIni">한</div>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:5px;"><span id="dropName">한설계</span><span class="badge b-blue">DEMO</span></div>
+              <div id="dropMeta" style="font-size:11px;color:#64748B;">기구설계팀 · 책임 (EMP-P201)</div>
+            </div>
+          </div>
+          <button class="ax-drop-btn" onclick="openUserModal('profile')"><span>👤 내 정보 (프로필 · 계정·권한)</span><span>›</span></button>
+          <button class="ax-drop-btn" onclick="openUserModal('settings')"><span>⚙ 설정 (업무 기본값 · 화면 테마)</span><span>›</span></button>
+          <div class="ax-drop-sec">역할 전환 (Impersonate · CCB 승인 시뮬레이션)</div>
+          <button class="ax-drop-btn" onclick="switchRole('plm.engineer')"><span>plm.engineer (설계 · 작성)</span><span id="chk-eng">✓</span></button>
+          <button class="ax-drop-btn" onclick="switchRole('plm.ccb')"><span>plm.ccb (변경위원회 · 승인/릴리스)</span><span id="chk-ccb"></span></button>
+          <button class="ax-drop-btn" onclick="switchRole('plm.viewer')"><span>plm.viewer (조회 전용)</span><span id="chk-viw"></span></button>
+          <button class="ax-drop-btn danger" style="border-top:1px solid #F1F5F9;" onclick="resetSession()"><span>🚪 로그아웃 (세션 초기화)</span></button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -276,6 +347,17 @@
       <div id="banner" class="banner" role="alert">
         <span id="bannerText"></span>
         <button onclick="hideBanner()" aria-label="닫기">×</button>
+      </div>
+
+      <!-- STD-UI-06 사용자 정보 / 설정 모달 -->
+      <div id="userModalBg" class="ax-modal-bg" hidden onclick="if(event.target===this)this.hidden=true">
+        <div class="ax-modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h3 id="userModalTitle" style="margin:0;">내 정보 (STD-UI-06)</h3>
+            <button class="btn" onclick="document.getElementById('userModalBg').hidden=true">닫기</button>
+          </div>
+          <div id="userModalBody"></div>
+        </div>
       </div>
 
       <!-- 1. OVERVIEW -->
@@ -525,11 +607,72 @@
       if (id === "overview") renderEcoChart();
     }
     document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => switchView(b.dataset.view)));
-    document.getElementById("roleSelect").addEventListener("change", (e) => {
-      state.role = e.target.value;
-      showBanner("info", `역할이 ${state.role}로 전환되었습니다.`);
-      renderEcos();
+    const USER_PROFILES = {
+      "plm.engineer": { name: "한설계", ini: "한", empNo: "EMP-P201", dept: "기구설계팀", title: "책임", email: "plm.engineer@ax-ep.local", companyCode: "1000", plantCode: "P100", roles: ["plm:engineer"] },
+      "plm.ccb": { name: "강위원", ini: "강", empNo: "EMP-P202", dept: "변경관리위원회(CCB)", title: "수석", email: "plm.ccb@ax-ep.local", companyCode: "1000", plantCode: "P100", roles: ["plm:ccb", "plm:approver"] },
+      "plm.viewer": { name: "윤조회", ini: "윤", empNo: "EMP-P203", dept: "생산기술팀", title: "선임", email: "plm.viewer@ax-ep.local", companyCode: "1000", plantCode: "P100", roles: ["plm:viewer"] }
+    };
+    window.AX_USER = USER_PROFILES["plm.engineer"];
+
+    function toggleDrop(id) {
+      const target = document.getElementById(id);
+      const wasHidden = target.hidden;
+      closeDrops();
+      target.hidden = !wasHidden;
+    }
+    function closeDrops() {
+      document.getElementById("userDrop").hidden = true;
+      document.getElementById("bellDrop").hidden = true;
+    }
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".ax-user-wrap") && !e.target.closest(".ax-bell-wrap")) closeDrops();
     });
+    function switchRole(role) {
+      state.role = role;
+      const u = USER_PROFILES[role];
+      window.AX_USER = u;
+      document.getElementById("userAvatar").textContent = u.ini;
+      document.getElementById("userLabel").textContent = `${u.name} (${role})`;
+      document.getElementById("dropIni").textContent = u.ini;
+      document.getElementById("dropName").textContent = u.name;
+      document.getElementById("dropMeta").textContent = `${u.dept} · ${u.title} (${u.empNo})`;
+      const keys = { "plm.engineer": "chk-eng", "plm.ccb": "chk-ccb", "plm.viewer": "chk-viw" };
+      Object.entries(keys).forEach(([k, id]) => { document.getElementById(id).textContent = k === role ? "✓" : ""; });
+      closeDrops();
+      showBanner("info", `표준 사용자 메뉴(STD-UI-06)에서 ${u.name}(${role})로 전환되었습니다.`);
+      renderEcos();
+    }
+    function openUserModal(tab) {
+      closeDrops();
+      const u = window.AX_USER;
+      const isDark = document.documentElement.classList.contains("ax-dark");
+      document.getElementById("userModalTitle").textContent = tab === "profile" ? "내 정보 · 계정·권한 (STD-UI-06)" : "환경 설정 · 화면 테마 (STD-UI-04 / 06)";
+      document.getElementById("userModalBody").innerHTML = tab === "profile"
+        ? `<dl>
+            <dt>성명 / 사번</dt><dd><strong>${u.name}</strong> (${u.empNo}) <span class="ax-ro-tag">HRP SSOT 읽기 전용</span></dd>
+            <dt>소속 / 직책</dt><dd>${u.dept} · ${u.title} <span class="ax-ro-tag">HRP SSOT</span></dd>
+            <dt>이메일</dt><dd>${u.email}</dd>
+            <dt>회사 / 플랜트</dt><dd>회사코드 ${u.companyCode} · 플랜트 ${u.plantCode}</dd>
+            <dt>할당 Role</dt><dd>${u.roles.map(r => `<span class="badge b-blue">${r}</span>`).join(" ")}</dd>
+            <dt>접속 환경</dt><dd><span class="badge b-purple">GitHub Pages Static Demo</span></dd>
+          </dl>`
+        : `<dl>
+            <dt>화면 테마</dt><dd><button class="btn btn-blue" onclick="toggleTheme()">${isDark ? "☀ 라이트 모드로 전환" : "🌙 다크 모드(EIS 팔레트)로 전환"}</button></dd>
+            <dt>기본 회사/플랜트</dt><dd>1000 (본사) / P100 (전자1공장)</dd>
+            <dt>모듈 열기 방식</dt><dd><span class="badge b-gray">현재 화면 대체 (openMode)</span></dd>
+            <dt>규칙집 기준</dt><dd>AX-EP-STD-001 v1.5 (STD-UI-04 · 06 · 09)</dd>
+          </dl>`;
+      document.getElementById("userModalBg").hidden = false;
+    }
+    function toggleTheme() {
+      document.documentElement.classList.toggle("ax-dark");
+      openUserModal("settings");
+    }
+    function resetSession() {
+      closeDrops();
+      switchRole("plm.engineer");
+      showBanner("info", "데모 세션이 초기화되었습니다 (STD-AUTH-06).");
+    }
     document.getElementById("globalSearch").addEventListener("input", () => { renderParts(); renderEcos(); });
 
     function stBadge(s) {
