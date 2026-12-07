@@ -160,3 +160,4 @@
 - [x] 14~16순위 `plm-web` 5번째 탭(`규제·EOL`), ADR-005 무의존성 Redis Streams Outbox(`OUTBOX_TRANSPORT=redis`), Prometheus `/api/v1/health/metrics`, CI `ruff`+CycloneDX SBOM 게이트, UAT 체크리스트·멱등 파일럿 시드·v1.3.0 HTML 대시보드 완료(`apps/plm` 66/66 PASS, CI·Pages green).
 - [x] Contract-First 정합화: `domains/core/contracts/openapi.yaml` `0.5.0-v1.3.0`(43개 Operation · 쓰기 26건 멱등키 필수 · 내부 `$ref` 241건 검증 통과).
 - [x] 실환경 UAT 자동 관통 검증: `scripts/run-uat-pilot-e2e.mjs`(실 PostgreSQL `axedp` · 실 Keycloak `:8081` 3-actor SoD · 실 Redis Streams `:16379` · Prometheus `/health/metrics`) **9/9 PASS · FAIL 0 · SKIP 0**.
+- [x] `plm-web` `AX-EP-STD-001 v1.5` 정렬(`data-ax-tools`, `data-ax-current-menu`, `aria-current="page"`, `window.AX_USER`/`AX_LOGOUT`, 5개 영역 사이드바, `tsc --noEmit` + `next build` PASS) 및 CI `contract-check`(OpenAPI 3.1 자동 검증 게이트) 추가.
