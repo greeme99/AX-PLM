@@ -153,3 +153,10 @@
 - [x] 5순위 Platform PLM `EngineeringDocument` · `R4` 특별특성(`007_engineering_document_and_characteristics.sql`, `DEC-QP-002`) · `plm-web` 설계문서/특별특성 탭 구현(`apps/plm` 61/61 PASS, `plm-web` 빌드 PASS).
 - [x] 8순위 `G3` MDM→PLM Cutover 대사 도구(`g3-mdm-cutover-reconcile.mjs` `READY_FOR_DRY_RUN`) 및 QMS `PlmProductClient` `PLM_API_CONTRACT=platform` 정렬(QMS `typecheck`·`build` PASS).
 - [x] 9순위 공유폴더 문서 이관 SHA-256 대사 CLI(`migrate-documents-folder.py` 100%), 10,000라인 BOM 성능 벤치마크(p95 `12.88ms` < 5,000ms), 실 PG DR 백업/복구(`dr-backup-restore-check.sh` 14/14 테이블 · RTO 5s) PASS.
+
+## 2026-12-07 10~16순위 완결 및 Contract-First·실환경 UAT 관통
+
+- [x] 10~13순위 QMS R4/R5 관통(`p10-qms-platform-plm-e2e.mjs` 3/3 PASS), 인라인 문서 미리보기·다운로드 감사·리비전 비교, `ComplianceModule`(`008_compliance_eol.sql`), GitHub Actions CI·K8s HA 매니페스트·v1.3.0 리포트 완료.
+- [x] 14~16순위 `plm-web` 5번째 탭(`규제·EOL`), ADR-005 무의존성 Redis Streams Outbox(`OUTBOX_TRANSPORT=redis`), Prometheus `/api/v1/health/metrics`, CI `ruff`+CycloneDX SBOM 게이트, UAT 체크리스트·멱등 파일럿 시드·v1.3.0 HTML 대시보드 완료(`apps/plm` 66/66 PASS, CI·Pages green).
+- [x] Contract-First 정합화: `domains/core/contracts/openapi.yaml` `0.5.0-v1.3.0`(43개 Operation · 쓰기 26건 멱등키 필수 · 내부 `$ref` 241건 검증 통과).
+- [x] 실환경 UAT 자동 관통 검증: `scripts/run-uat-pilot-e2e.mjs`(실 PostgreSQL `axedp` · 실 Keycloak `:8081` 3-actor SoD · 실 Redis Streams `:16379` · Prometheus `/health/metrics`) **9/9 PASS · FAIL 0 · SKIP 0**.

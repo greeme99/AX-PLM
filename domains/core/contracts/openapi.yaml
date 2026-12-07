@@ -1,11 +1,11 @@
-# AX-PLM 승인 Contract와 G2-3 Engineering Change 및 QMS 연계 조회 보완을 정의하며 중앙 패키지는 변경하지 않는다.
+# AX-PLM 승인 Contract와 G2-3/G2-4/R1.2/R1.3/Observability API 계약을 정의하며 중앙 패키지는 변경하지 않는다.
 openapi: 3.1.0
 info:
   title: AX PLM Service API
-  version: 0.4.0-g2-3
+  version: 0.5.0-v1.3.0
   description: >
-    Product·Revision·EBOM·Engineering Change·Engineering Document 메타데이터의
-    독립 PLM 후보 계약이다. 모든 쓰기는 Idempotency-Key가 필수이고 오류는
+    Product·Revision·EBOM·Engineering Change·Engineering Document·Special Characteristic·
+    Compliance/EOL 메타데이터의 독립 PLM 계약이다. 모든 쓰기는 Idempotency-Key가 필수이고 오류는
     RFC 9457 Problem Details를 사용한다.
 servers:
   - url: /api/v1
@@ -18,6 +18,7 @@ tags:
   - { name: Structures }
   - { name: EngineeringChanges }
   - { name: EngineeringDocuments }
+  - { name: Compliance }
 
 paths:
   /health:
@@ -31,6 +32,18 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+
+  /health/metrics:
+    get:
+      tags: [Health]
+      operationId: getHealthMetrics
+      security: []
+      responses:
+        "200":
+          description: Prometheus exposition format 메트릭
+          content:
+            text/plain:
+              schema: { type: string }
 
   /products:
     get:
@@ -601,6 +614,22 @@ paths:
         default: { $ref: "#/components/responses/Error" }
 
   /engineering-documents:
+    get:
+      tags: [EngineeringDocuments]
+      operationId: listEngineeringDocuments
+      parameters:
+        - { name: productId, in: query, schema: { type: string, format: uuid } }
+        - { name: revisionId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/DocumentStatus" } }
+      responses:
+        "200":
+          description: Engineering Document 목록 조회
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EngineeringDocument" }
+        default: { $ref: "#/components/responses/Error" }
     post:
       tags: [EngineeringDocuments]
       operationId: createEngineeringDocument
@@ -630,6 +659,119 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EngineeringDocument" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /engineering-documents/{id}/release:
+    post:
+      tags: [EngineeringDocuments]
+      operationId: releaseEngineeringDocument
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReleaseDocumentCommand" }
+      responses:
+        "200":
+          description: Engineering Document 릴리스 완료
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EngineeringDocument" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}/characteristics:
+    get:
+      tags: [EngineeringDocuments]
+      operationId: listRevisionCharacteristics
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: 리비전 특별특성(CC/SC/KPC) 목록 조회 (QMS R4)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SpecialCharacteristic" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [EngineeringDocuments]
+      operationId: addRevisionCharacteristic
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCharacteristicCommand" }
+      responses:
+        "201":
+          description: 리비전 특별특성 등록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpecialCharacteristic" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /products/{id}/compliance:
+    get:
+      tags: [Compliance]
+      operationId: getProductCompliance
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: 품목 RoHS/REACH 규제 및 EOL 상태 조회
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductCompliance" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Compliance]
+      operationId: upsertProductCompliance
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpsertComplianceCommand" }
+      responses:
+        "200":
+          description: 품목 RoHS/REACH 규제 및 EOL 상태 등록/수정
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductCompliance" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /revisions/{id}/compliance-rollup:
+    get:
+      tags: [Compliance]
+      operationId: getRevisionComplianceRollup
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: 리비전 EBOM 전체 RoHS/REACH/EOL 롤업 집계
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComplianceRollup" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /products/{id}/common-parts:
+    get:
+      tags: [Compliance]
+      operationId: getProductCommonParts
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: 공용부품(2개 이상 상위 품목 사용) 및 EOL 리스크 조회
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommonPartsReport" }
         default: { $ref: "#/components/responses/Error" }
 
 components:
@@ -1033,3 +1175,101 @@ components:
         revisionId: { type: string, format: uuid }
         sourceSystem: { type: string, maxLength: 30 }
         sourceRefId: { type: string, maxLength: 100 }
+    ReleaseDocumentCommand:
+      type: object
+      required: [comment]
+      properties:
+        comment: { type: string, minLength: 1, maxLength: 2000 }
+    CharacteristicCategory:
+      type: string
+      enum: [CC, SC, KPC]
+    SpecialCharacteristic:
+      type: object
+      required: [id, revisionId, code, name, category]
+      properties:
+        id: { type: string, format: uuid }
+        revisionId: { type: string, format: uuid }
+        code: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 200 }
+        category: { $ref: "#/components/schemas/CharacteristicCategory" }
+        nominalValue: { type: string, maxLength: 50 }
+        lowerLimit: { type: string, maxLength: 50 }
+        upperLimit: { type: string, maxLength: 50 }
+        unit: { type: string, maxLength: 20 }
+        drawingRef: { type: string, maxLength: 100 }
+    CreateCharacteristicCommand:
+      type: object
+      required: [code, name, category]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 50 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        category: { $ref: "#/components/schemas/CharacteristicCategory" }
+        nominalValue: { type: string, maxLength: 50 }
+        lowerLimit: { type: string, maxLength: 50 }
+        upperLimit: { type: string, maxLength: 50 }
+        unit: { type: string, maxLength: 20 }
+        drawingRef: { type: string, maxLength: 100 }
+    ComplianceStatus:
+      type: string
+      enum: [COMPLIANT, EXEMPT, NON_COMPLIANT, UNKNOWN]
+    LifecycleRisk:
+      type: string
+      enum: [ACTIVE, NRND, LTB, EOL]
+    ProductCompliance:
+      type: object
+      required: [productId, rohsStatus, reachStatus, lifecycleRisk]
+      properties:
+        productId: { type: string, format: uuid }
+        rohsStatus: { $ref: "#/components/schemas/ComplianceStatus" }
+        reachStatus: { $ref: "#/components/schemas/ComplianceStatus" }
+        certificateRef: { type: string, maxLength: 200 }
+        certificateExpiresAt: { type: string, format: date-time }
+        lifecycleRisk: { $ref: "#/components/schemas/LifecycleRisk" }
+        eolDate: { type: string, format: date-time }
+        replacementProductId: { type: string, format: uuid }
+    UpsertComplianceCommand:
+      type: object
+      properties:
+        rohsStatus: { $ref: "#/components/schemas/ComplianceStatus" }
+        reachStatus: { $ref: "#/components/schemas/ComplianceStatus" }
+        certificateRef: { type: string, maxLength: 200 }
+        certificateExpiresAt: { type: string, format: date-time }
+        lifecycleRisk: { $ref: "#/components/schemas/LifecycleRisk" }
+        eolDate: { type: string, format: date-time }
+        replacementProductId: { type: string, format: uuid }
+    ComplianceRollup:
+      type: object
+      required: [revisionId, productId, componentCount, overallRohs, overallReach, overallLifecycleRisk, flaggedComponents]
+      properties:
+        revisionId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        componentCount: { type: integer, minimum: 0 }
+        overallRohs: { $ref: "#/components/schemas/ComplianceStatus" }
+        overallReach: { $ref: "#/components/schemas/ComplianceStatus" }
+        overallLifecycleRisk: { $ref: "#/components/schemas/LifecycleRisk" }
+        flaggedComponents:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: string, format: uuid }
+              rohsStatus: { $ref: "#/components/schemas/ComplianceStatus" }
+              reachStatus: { $ref: "#/components/schemas/ComplianceStatus" }
+              lifecycleRisk: { $ref: "#/components/schemas/LifecycleRisk" }
+              eolDate: { type: string, format: date-time }
+              replacementProductId: { type: string, format: uuid }
+    CommonPartsReport:
+      type: object
+      required: [productId, usageCount, parentProducts]
+      properties:
+        productId: { type: string, format: uuid }
+        usageCount: { type: integer, minimum: 0 }
+        isCommonPart: { type: boolean }
+        parentProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: string, format: uuid }
+              productCode: { type: string }
+              productName: { type: string }

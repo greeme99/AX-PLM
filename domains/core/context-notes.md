@@ -338,3 +338,10 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - DB 검색 fallback에서 project_ids가 비어 있으면 PartMaster와 Document 모두 `project_id IS NULL`로 제한했다. project scope가 있는 사용자 및 관리자는 기존 동작을 유지한다.
 - 회귀시험 `apps/api/tests/test_search.py` 5개와 API 전체 31개 시험 통과. B-03 재실행은 QMS PostgreSQL·Mock IdP 실행이 필요한 것으로 확인해 A-PC에서 기동하지 않았다. 기존 B-03 7/7 결과를 유지하며 Docker·실 Keycloak 검증은 보류한다.
 - Ruff format 검사와 `test_search.py` lint 통과. 전체 `main.py` lint는 변경과 무관한 기존 import 순서 I001 1건을 보고해 이번 범위에 포함하지 않았다.
+
+## 2026-12-07 v1.3.0(1~16순위) 완결 · OpenAPI 0.5.0 정합화 · 실환경 UAT 관통
+
+- `AX-Platform`(`bpc/qms-p10-continue`, `4d70ea4`)과 `AX-PLM`(`main`, `ecde55d`)에서 1~16순위를 순차 완결했다: QMS R2~R6 연계, G2-3 ECR/ECO, G2-4 EngineeringDocument·특별특성, R1.1~R1.3 RoHS/REACH 롤업·EOL/공용부품, `plm-web` 5개 탭, ADR-005 Redis Streams Outbox(`OUTBOX_TRANSPORT=redis`), Prometheus `/api/v1/health/metrics`, CI(`ruff`+`pytest`+`Vitest`+CycloneDX SBOM)·Pages 자동 배포.
+- ADR-004 Contract-First 기준으로 `domains/core/contracts/openapi.yaml`을 `0.5.0-v1.3.0`으로 갱신해 `/health/metrics`, `/engineering-documents` 목록·릴리스, `/revisions/{id}/characteristics`, `/products/{id}/compliance`, `/revisions/{id}/compliance-rollup`, `/products/{id}/common-parts` 계약을 반영했다(43개 Operation, 쓰기 26건 Idempotency-Key 필수, 내부 `$ref` 241건 검증 통과).
+- `scripts/run-uat-pilot-e2e.mjs`로 실 PostgreSQL(`axedp`)·실 Keycloak(`:8081`, 3-actor SoD)·실 Redis Streams(`:16379`) 기반 UAT-01~UAT-08 및 UAT-10을 무우회 관통 실행해 **9/9 PASS · FAIL 0 · SKIP 0**을 확인했다. 실 응답 대조 과정에서 `ComplianceRollup` 스키마(`overallLifecycleRisk`, `flaggedComponents`)도 OpenAPI와 100% 일치시켰다.
+- `docs/reports/AX-PLM-development-progress-v1.2.0.html` 16번 줄의 diff 잔여물 선행 `+` CSS 구문 오류를 제거했다.
