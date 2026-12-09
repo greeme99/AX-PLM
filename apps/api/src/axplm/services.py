@@ -1122,6 +1122,9 @@ def _release_eco(
                 "unit": line.unit,
                 "alternate_group": line.alternate_group,
                 "alternate_priority": line.alternate_priority,
+                "reference_designators": line.reference_designators,
+                "effective_from": line.effective_from.isoformat() if line.effective_from else None,
+                "effective_to": line.effective_to.isoformat() if line.effective_to else None,
             }
             for line in lines
         ]
@@ -1138,8 +1141,12 @@ def _release_eco(
                 unit=item["unit"],
                 alternate_group=item["alternate_group"],
                 alternate_priority=item["alternate_priority"],
+                reference_designators=line.reference_designators,
+                effective_from=line.effective_from,
+                effective_to=line.effective_to,
+                spec_recorded=True,
             )
-            for item in snapshot
+            for item, line in zip(snapshot, lines, strict=True)
         ]
         db.add(baseline)
         db.flush()

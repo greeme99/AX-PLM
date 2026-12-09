@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
+import json
+from collections import deque
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -491,16 +495,127 @@ def get_bom_explosion(
     return enrich_bom_nodes(db, nodes, direction="downstream")
 
 
-@app.get(
-    "/api/v1/bom-baselines/{baseline_id}/compare/{comparison_baseline_id}",
-    response_model=BomRedlineRead,
-    tags=["bom"],
-)
-def compare_bom_baselines(
-    baseline_id: str,
-    comparison_baseline_id: str,
-    db: Session = Depends(get_db),
-    principal: Principal = Depends(get_principal),
+CSV_COLUMNS = ("find_number", "previous_find_number", "change", "changed_fields", "before", "after")
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _child_in_scope(principal: Principal, db: Session, line) -> bool:
+    """범위 밖 하위 품목은 filter_bom_scope와 같이 비교에서 제외한다."""
+    try:
+        enforce_part_scope(principal, get_revision_or_404(db, line.child_revision_id).part_master)
+    except DomainError:
+        return False
+    return True
+
+
+def _redline_line(db: Session, line, *, spec_recorded: bool) -> dict:
+    child = db.get(PartRevision, line.child_revision_id)
+    data = {
+        "child_revision_id": line.child_revision_id,
+        "quantity": str(line.quantity),
+        "unit": line.unit,
+        "alternate_group": line.alternate_group,
+        "alternate_priority": line.alternate_priority,
+        "part_number": child.part_master.part_number,
+        "revision": child.revision,
+    }
+    if spec_recorded:
+        data["reference_designators"] = line.reference_designators
+        data["effective_from"] = _iso(line.effective_from)
+        data["effective_to"] = _iso(line.effective_to)
+    return data
+
+
+def build_redline(before: dict[str, dict], after: dict[str, dict]) -> dict:
+    """Find Number 기준 비교. 같은 하위 리비전이 번호만 바뀌면 moved로 합친다."""
+    added = {key: after[key] for key in after.keys() - before.keys()}
+    removed = {key: before[key] for key in before.keys() - after.keys()}
+    removed_by_child: dict[str, deque[str]] = {}
+    for old_key in sorted(removed):
+        removed_by_child.setdefault(removed[old_key]["child_revision_id"], deque()).append(old_key)
+    moves: dict[str, str] = {}
+    for new_key in sorted(added):
+        candidates = removed_by_child.get(added[new_key]["child_revision_id"])
+        if candidates:
+            old_key = candidates.popleft()
+            moves[new_key] = old_key
+            del removed[old_key]
+    moved_sources = set(moves.values())
+    redline = []
+    for find_number in sorted(before.keys() | after.keys()):
+        old, new = before.get(find_number), after.get(find_number)
+        previous = moves.get(find_number)
+        if find_number in moved_sources:
+            continue
+        if previous is not None:
+            old, change = before[previous], "moved"
+        elif find_number in added:
+            change = "added"
+        elif find_number in removed:
+            change = "removed"
+        elif old == new:
+            continue
+        else:
+            change = "modified"
+        if change in ("added", "removed"):
+            fields = sorted(set(old or {}) | set(new or {}))
+        else:
+            # 한쪽이 참조지정자·효력일을 기록하지 않았으면 그 필드는 비교하지 않는다.
+            fields = sorted(key for key in old if key in new and old[key] != new[key])
+            if change == "moved":
+                fields = sorted([*fields, "find_number"])
+            elif not fields:
+                continue
+        redline.append(
+            {
+                "find_number": find_number,
+                "previous_find_number": previous,
+                "change": change,
+                "changed_fields": fields,
+                "before": old,
+                "after": new,
+            }
+        )
+    counts = {
+        name: sum(1 for item in redline if item["change"] == name)
+        for name in ("added", "removed", "modified", "moved")
+    }
+    return {"items": redline, "counts": counts}
+
+
+def _csv_cell(value) -> str:
+    text = "" if value is None else str(value)
+    # 스프레드시트 수식 주입 방지
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def redline_csv(redline: dict) -> Response:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(CSV_COLUMNS)
+    for item in redline["items"]:
+        writer.writerow(
+            [
+                _csv_cell(item["find_number"]),
+                _csv_cell(item["previous_find_number"]),
+                _csv_cell(item["change"]),
+                _csv_cell(",".join(item["changed_fields"])),
+                _csv_cell(json.dumps(item["before"], ensure_ascii=False) if item["before"] else ""),
+                _csv_cell(json.dumps(item["after"], ensure_ascii=False) if item["after"] else ""),
+            ]
+        )
+    return Response(
+        content="﻿" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="bom-redline.csv"'},
+    )
+
+
+def baseline_redline(
+    db: Session, principal: Principal, baseline_id: str, comparison_baseline_id: str
 ) -> dict:
     baseline = db.get(BomBaseline, baseline_id)
     comparison = db.get(BomBaseline, comparison_baseline_id)
@@ -518,50 +633,97 @@ def compare_bom_baselines(
             .order_by(BomBaselineLine.find_number)
         ).all()
         return {
-            line.find_number: {
-                "child_revision_id": line.child_revision_id,
-                "quantity": str(line.quantity),
-                "unit": line.unit,
-                "alternate_group": line.alternate_group,
-                "alternate_priority": line.alternate_priority,
-                "part_number": db.get(PartRevision, line.child_revision_id).part_master.part_number,
-                "revision": db.get(PartRevision, line.child_revision_id).revision,
-            }
+            line.find_number: _redline_line(db, line, spec_recorded=line.spec_recorded)
             for line in lines
+            if _child_in_scope(principal, db, line)
         }
 
-    before = keyed(baseline)
-    after = keyed(comparison)
-    redline = []
-    for find_number in sorted(before.keys() | after.keys()):
-        old, new = before.get(find_number), after.get(find_number)
-        if old == new:
-            continue
-        change = "added" if old is None else "removed" if new is None else "modified"
-        fields = (
-            sorted(set(old or {}) | set(new or {}))
-            if old is None or new is None
-            else sorted(key for key in old if old[key] != new[key])
-        )
-        redline.append(
-            {
-                "find_number": find_number,
-                "change": change,
-                "changed_fields": fields,
-                "before": old,
-                "after": new,
-            }
-        )
-    counts = {
-        name: sum(1 for item in redline if item["change"] == name)
-        for name in ("added", "removed", "modified")
-    }
-    return {
-        "baseline_id": baseline.id,
-        "comparison_baseline_id": comparison.id,
-        "items": redline,
-        "counts": counts,
-    }
+    result = build_redline(keyed(baseline), keyed(comparison))
+    return {"baseline_id": baseline.id, "comparison_baseline_id": comparison.id, **result}
+
+
+def revision_redline(
+    db: Session, principal: Principal, revision_id: str, comparison_revision_id: str
+) -> dict:
+    revisions = [get_revision_or_404(db, item) for item in (revision_id, comparison_revision_id)]
+    for revision in revisions:
+        enforce_part_scope(principal, revision.part_master)
+    for revision in revisions:
+        if revision.state not in ("Released", "Superseded"):
+            raise DomainError(
+                "REVISION_NOT_RELEASED",
+                "Only released revisions can be compared",
+                status_code=409,
+            )
+
+    def keyed(revision: PartRevision) -> dict[str, dict]:
+        lines = db.scalars(
+            select(BomLine)
+            .where(BomLine.parent_revision_id == revision.id)
+            .order_by(BomLine.find_number)
+        ).all()
+        return {
+            line.find_number: _redline_line(db, line, spec_recorded=True)
+            for line in lines
+            if _child_in_scope(principal, db, line)
+        }
+
+    result = build_redline(keyed(revisions[0]), keyed(revisions[1]))
+    return {"revision_id": revisions[0].id, "comparison_revision_id": revisions[1].id, **result}
+
+
+@app.get(
+    "/api/v1/bom-baselines/{baseline_id}/compare/{comparison_baseline_id}",
+    response_model=BomRedlineRead,
+    tags=["bom"],
+)
+def compare_bom_baselines(
+    baseline_id: str,
+    comparison_baseline_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    return baseline_redline(db, principal, baseline_id, comparison_baseline_id)
+
+
+@app.get(
+    "/api/v1/bom-baselines/{baseline_id}/compare/{comparison_baseline_id}/export.csv",
+    tags=["bom"],
+)
+def export_bom_baseline_redline(
+    baseline_id: str,
+    comparison_baseline_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> Response:
+    return redline_csv(baseline_redline(db, principal, baseline_id, comparison_baseline_id))
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/compare/{comparison_revision_id}",
+    response_model=BomRedlineRead,
+    tags=["bom"],
+)
+def compare_revisions(
+    revision_id: str,
+    comparison_revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    return revision_redline(db, principal, revision_id, comparison_revision_id)
+
+
+@app.get(
+    "/api/v1/revisions/{revision_id}/compare/{comparison_revision_id}/export.csv",
+    tags=["bom"],
+)
+def export_revision_redline(
+    revision_id: str,
+    comparison_revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> Response:
+    return redline_csv(revision_redline(db, principal, revision_id, comparison_revision_id))
 
 
 @app.get(

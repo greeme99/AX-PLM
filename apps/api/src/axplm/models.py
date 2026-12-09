@@ -307,6 +307,11 @@ class BomBaselineLine(Base):
     unit: Mapped[str] = mapped_column(String(16), nullable=False)
     alternate_group: Mapped[str | None] = mapped_column(String(100), nullable=True)
     alternate_priority: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    reference_designators: Mapped[str | None] = mapped_column(Text, nullable=True)
+    effective_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 0011 이전 기준선은 False: 참조지정자·효력일을 기록하지 않아 비교에서 제외한다.
+    spec_recorded: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     baseline: Mapped[BomBaseline] = relationship(back_populates="lines")
 

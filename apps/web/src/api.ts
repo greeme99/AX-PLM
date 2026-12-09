@@ -170,6 +170,19 @@ export function compareBomBaselines(baselineId: string, comparisonBaselineId: st
   return request(`/api/v1/bom-baselines/${baselineId}/compare/${comparisonBaselineId}`, { signal });
 }
 
+export function compareRevisions(revisionId: string, comparisonRevisionId: string, signal?: AbortSignal): Promise<BomRedline> {
+  return request(`/api/v1/revisions/${revisionId}/compare/${comparisonRevisionId}`, { signal });
+}
+
+export async function downloadRedlineCsv(redline: BomRedline): Promise<Blob> {
+  const path = redline.revision_id
+    ? `/api/v1/revisions/${redline.revision_id}/compare/${redline.comparison_revision_id}/export.csv`
+    : `/api/v1/bom-baselines/${redline.baseline_id}/compare/${redline.comparison_baseline_id}/export.csv`;
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
+  if (!response.ok) throw new Error('CSV export failed');
+  return response.blob();
+}
+
 export function getBomBaselines(revisionId: string, signal?: AbortSignal): Promise<BomBaseline[]> {
   return request(`/api/v1/revisions/${revisionId}/bom-baselines`, { signal });
 }

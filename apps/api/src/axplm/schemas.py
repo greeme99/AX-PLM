@@ -150,14 +150,17 @@ class BomNode(BaseModel):
 class BomRedlineItem(BaseModel):
     find_number: str
     change: str
+    previous_find_number: str | None = None
     changed_fields: list[str] = Field(default_factory=list)
     before: dict | None = None
     after: dict | None = None
 
 
 class BomRedlineRead(BaseModel):
-    baseline_id: str
-    comparison_baseline_id: str
+    baseline_id: str | None = None
+    comparison_baseline_id: str | None = None
+    revision_id: str | None = None
+    comparison_revision_id: str | None = None
     items: list[BomRedlineItem]
     counts: dict[str, int]
 

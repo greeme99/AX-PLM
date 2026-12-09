@@ -187,19 +187,35 @@ export interface SearchFilters {
   classification?: string;
 }
 
+export interface BomRedlineLine {
+  child_revision_id: string;
+  part_number: string;
+  revision: string;
+  quantity: string;
+  unit: string;
+  alternate_group: string | null;
+  alternate_priority: number;
+  reference_designators?: string | null;
+  effective_from?: string | null;
+  effective_to?: string | null;
+}
+
 export interface BomRedlineItem {
   find_number: string;
-  change: 'added' | 'removed' | 'modified';
+  previous_find_number?: string | null;
+  change: 'added' | 'removed' | 'modified' | 'moved';
   changed_fields: string[];
-  before: { child_revision_id: string; part_number: string; revision: string; quantity: string; unit: string; alternate_group: string | null; alternate_priority: number } | null;
-  after: { child_revision_id: string; part_number: string; revision: string; quantity: string; unit: string; alternate_group: string | null; alternate_priority: number } | null;
+  before: BomRedlineLine | null;
+  after: BomRedlineLine | null;
 }
 
 export interface BomRedline {
-  baseline_id: string;
-  comparison_baseline_id: string;
+  baseline_id?: string | null;
+  comparison_baseline_id?: string | null;
+  revision_id?: string | null;
+  comparison_revision_id?: string | null;
   items: BomRedlineItem[];
-  counts: Record<'added' | 'removed' | 'modified', number>;
+  counts: Record<'added' | 'removed' | 'modified', number> & { moved?: number };
 }
 
 export interface BomBaseline {

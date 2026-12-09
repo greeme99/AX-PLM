@@ -72,10 +72,10 @@ async function waitUntil(label, predicate, timeoutMs = 30000) {
   throw new Error(`${label} timed out${lastError ? `: ${lastError.message}` : ''}`);
 }
 
-async function jsonRequest(base, route, method = 'GET', body) {
+async function jsonRequest(base, route, method = 'GET', body, extraHeaders = {}) {
   const response = await fetch(`${base}${route}`, {
     method,
-    headers: { 'X-User-ID': 'browser-e2e', 'X-Roles': 'admin', 'Content-Type': 'application/json' },
+    headers: { 'X-User-ID': 'browser-e2e', 'X-Roles': 'admin', 'Content-Type': 'application/json', ...extraHeaders },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json();
@@ -281,6 +281,35 @@ async function main() {
     reason: '브라우저 E2E 영향 검증', affected_revision_ids: [child.revision.id],
   });
 
+  // Redline 시나리오: 릴리스된 두 리비전(참조지정자 변경·Find Number 재배번)을 업무 API로 만든다.
+  async function releaseRevision(revision, number) {
+    await jsonRequest(apiBase, `/api/v1/revisions/${revision.id}/transitions`, 'POST', { target_state: 'Review', reason: 'e2e review' }, { 'If-Match': '"1"' });
+    const eco = await jsonRequest(apiBase, '/api/v1/changes', 'POST', {
+      change_number: number, change_type: 'ECO', title: `${number} 릴리스`, reason: 'Redline E2E', affected_revision_ids: [revision.id],
+    });
+    let version = 1;
+    for (const state of ['ImpactAnalysis', 'Approval', 'Scheduled', 'Implemented', 'Released']) {
+      await jsonRequest(apiBase, `/api/v1/changes/${eco.id}/transitions`, 'POST', { target_state: state, reason: state }, { 'If-Match': `"${version}"`, 'Idempotency-Key': `${number}-${state}` });
+      version += 1;
+      if (state === 'Approval') {
+        const [approval] = await jsonRequest(apiBase, '/api/v1/approvals/inbox');
+        await jsonRequest(apiBase, `/api/v1/approvals/${approval.id}/decisions`, 'POST', { decision: 'Approve', reason: 'e2e approved' }, { 'If-Match': '"1"', 'Idempotency-Key': `${number}-approve` });
+      }
+    }
+  }
+  const rlNumber = `E2E-RL-${runId}`;
+  const rlEcoB = `ECO-E2E-RL-B-${runId}`;
+  const rlChild1 = await partAndRevision(`E2E-RL1-${runId}`, 'Redline child 1');
+  const rlChild2 = await partAndRevision(`E2E-RL2-${runId}`, 'Redline child 2');
+  const rlAsm = await partAndRevision(rlNumber, 'Redline Assembly');
+  await jsonRequest(apiBase, `/api/v1/revisions/${rlAsm.revision.id}/bom-lines`, 'POST', { child_revision_id: rlChild1.revision.id, find_number: '0010', quantity: '1', reference_designators: 'R1' });
+  await jsonRequest(apiBase, `/api/v1/revisions/${rlAsm.revision.id}/bom-lines`, 'POST', { child_revision_id: rlChild2.revision.id, find_number: '0020', quantity: '1' });
+  await releaseRevision(rlAsm.revision, `ECO-E2E-RL-A-${runId}`);
+  const rlRevB = await jsonRequest(apiBase, `/api/v1/parts/${rlAsm.part.id}/revisions`, 'POST', { revision: 'B' });
+  await jsonRequest(apiBase, `/api/v1/revisions/${rlRevB.id}/bom-lines`, 'POST', { child_revision_id: rlChild1.revision.id, find_number: '0010', quantity: '1', reference_designators: 'R1,R2' });
+  await jsonRequest(apiBase, `/api/v1/revisions/${rlRevB.id}/bom-lines`, 'POST', { child_revision_id: rlChild2.revision.id, find_number: '0025', quantity: '1' });
+  await releaseRevision(rlRevB, rlEcoB);
+
   mockOidc = await startMockOidcProvider(oidcPort, webBase);
 
   start('web', process.execPath, [path.join(webDir, 'node_modules', 'vite', 'bin', 'vite.js'), '--config', path.join(webDir, 'vite.config.ts'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], {
@@ -337,6 +366,24 @@ async function main() {
   check('Change list rendered', await browserWait('Change list', `document.body.innerText.includes(${JSON.stringify(changeNumber)})`));
   await clickByText('.table-link', changeNumber);
   check('Change impact shown', await browserWait('Change impact', `document.querySelector('h1')?.innerText.includes(${JSON.stringify(changeNumber)}) && document.body.innerText.includes(${JSON.stringify(topNumber)}) && document.body.innerText.includes(${JSON.stringify(childNumber)})`));
+
+  // Redline: ECO 상세에서 열기 → 재배번·참조지정자 변경·CSV 버튼
+  await clickByText('.sidebar nav button', '변경');
+  await browserWait('Redline ECO list', `document.body.innerText.includes(${JSON.stringify(rlEcoB)})`);
+  await clickByText('.table-link', rlEcoB);
+  await browserWait('Redline ECO workspace', `document.querySelector('h1')?.innerText.includes(${JSON.stringify(rlEcoB)})`);
+  await clickByText('.table-link', 'Redline 열기');
+  check('ECO Redline shows moved find number', await browserWait('ECO Redline', `document.querySelector('.redline-panel')?.innerText.includes('0020 → 0025')`));
+  check('ECO Redline shows reference designator change', await cdp.evaluate(`document.querySelector('.redline-panel')?.innerText.includes('참조지정자')`));
+  check('ECO Redline offers CSV export', await cdp.evaluate(`[...document.querySelectorAll('.redline-panel button')].some(el => el.textContent.includes('CSV 내보내기'))`));
+  // Redline: 품목 작업공간에서 릴리스 리비전 직접 비교
+  await clickByText('.sidebar nav button', '제품');
+  await browserWait('Redline part list', `document.body.innerText.includes(${JSON.stringify(rlNumber)})`);
+  await clickByText('.table-link', rlNumber);
+  await browserWait('Redline part workspace', `document.querySelector('h1')?.innerText.includes(${JSON.stringify(rlNumber)})`);
+  check('Revision compare button enabled', await browserWait('Revision compare enabled', `(() => { const b = [...document.querySelectorAll('.object-actions button')].find(el => el.textContent.includes('리비전 비교')); return Boolean(b) && !b.disabled; })()`));
+  await clickByText('.object-actions button', '리비전 비교');
+  check('Part Redline shows moved find number', await browserWait('Part Redline', `document.querySelector('.redline-panel')?.innerText.includes('0020 → 0025')`));
 
   const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(path.join(resultsDir, 'browser-e2e-change-impact.png'), Buffer.from(screenshot.data, 'base64'));
