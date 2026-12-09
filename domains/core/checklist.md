@@ -161,3 +161,14 @@
 - [x] Contract-First 정합화: `domains/core/contracts/openapi.yaml` `0.5.0-v1.3.0`(43개 Operation · 쓰기 26건 멱등키 필수 · 내부 `$ref` 241건 검증 통과).
 - [x] 실환경 UAT 자동 관통 검증: `scripts/run-uat-pilot-e2e.mjs`(실 PostgreSQL `axedp` · 실 Keycloak `:8081` 3-actor SoD · 실 Redis Streams `:16379` · Prometheus `/health/metrics`) **9/9 PASS · FAIL 0 · SKIP 0**.
 - [x] `plm-web` `AX-EP-STD-001 v1.5` 정렬(`data-ax-tools`, `data-ax-current-menu`, `aria-current="page"`, `window.AX_USER`/`AX_LOGOUT`, 5개 영역 사이드바, `tsc --noEmit` + `next build` PASS) 및 CI `contract-check`(OpenAPI 3.1 자동 검증 게이트) 추가.
+
+## 2026-12-09 PLM-08 Redline 증분 반입
+
+- [x] `main@c92b2c7` 기준으로 `mkharry`를 fast-forward하고 PLM-06·07 중복 반입을 제외했다.
+- [x] BOM 기준선의 참조지정자·효력일 비교, Find Number 재배번 감지, 릴리스 Revision 직접 비교와 CSV 내보내기를 반영했다.
+- [x] 범위 밖 하위 품목 제외, 미릴리스 Revision 409, CSV 수식 주입 방어 회귀시험을 반영했다.
+- [x] `0011_baseline_line_spec.sql`과 Compose DB 검증의 마이그레이션 수·신규 컬럼 검사를 정합화했다.
+- [x] FastAPI OpenAPI 3.1 산출물을 재생성하고 신규 비교·CSV 경로 3개 포함을 확인했다.
+- [x] API 39개, Web 12개, Ruff, Web 프로덕션 빌드, Mock OIDC Chrome E2E 38개와 diff 검사를 통과했다.
+- [x] 신규 기준선 체크섬에 참조지정자·효력일을 포함하고 재배번 탐색을 선형화했다(3,000×3,000 라인 0.12초).
+- [ ] 실제 PostgreSQL에 0011 적용 및 격리 Compose 관통시험. Docker Desktop 엔진 미기동과 로컬 PostgreSQL 부재로 미실행하며 PASS로 계산하지 않는다.
