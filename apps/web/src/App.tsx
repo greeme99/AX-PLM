@@ -112,10 +112,10 @@ export default function App() {
         </div>
 
         <section className="metrics" aria-label="핵심 지표">
-          <MetricCard label="내 승인 대기" value="7" detail="24시간 초과 2건" accent="amber" />
+          <MetricCard label="내 승인 대기" value="7" detail="24시간 초과 2건" />
           <MetricCard label="진행 중 ECO" value="18" detail="이번 주 4건 릴리스" />
-          <MetricCard label="데이터 품질" value="98.7%" detail="필수 속성 누락 13건" accent="green" />
-          <MetricCard label="연계 대기" value="3" detail="재처리 필요 1건" accent="violet" />
+          <MetricCard label="데이터 품질" value="98.7%" detail="필수 속성 누락 13건" />
+          <MetricCard label="연계 대기" value="3" detail="재처리 필요 1건" />
         </section>
 
         {error && (

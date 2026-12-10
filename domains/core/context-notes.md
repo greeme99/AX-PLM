@@ -347,3 +347,10 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - `docs/reports/AX-PLM-development-progress-v1.2.0.html` 16번 줄의 diff 잔여물 선행 `+` CSS 구문 오류를 제거했다.
 - `AX-Platform/platform/apps/plm-web/app/components/plm-workbench.tsx`를 `AX-EP-STD-001 v1.5`(`STD-UI-06`/`07`/`09`)에 정렬했다: 중복 사용자 배지 제거, `data-ax-tools`·`data-ax-current-menu`·`aria-current="page"` 훅, JWT 클레임 기반 `window.AX_USER`/`window.AX_LOGOUT` 연동, 5개 영역 사이드바 확장(`tsc --noEmit` + `next build` PASS).
 - `AX-PLM/.github/workflows/ci.yml`에 `contract-check` 잡(`scripts/validate_openapi.py`)을 추가해 매 push/PR마다 ADR-004 OpenAPI 3.1 계약 정합성(`$ref`, `Idempotency-Key`, `operationId`)을 자동 강제하도록 했다.
+
+## 2026-12-10 별도 UI 정리
+
+- PLM-08 기능 PR과 분리한 `codex/ui-cleanup` 브랜치에서 기존 디자인 훅 지적 3건을 정리했다.
+- 전역 `DESIGN.md`에 맞춰 기본 글꼴 우선순위를 `Pretendard Variable`/`Pretendard`로 변경하고, KPI 카드의 4px 측면 색띠와 더 이상 쓰이지 않는 `accent` prop을 제거했다.
+- AI 질문 블록의 좌측 강조선은 기존 패널 테두리 색을 재사용한 1px 전체 테두리와 6px radius로 대체했다. 별도 예외 억제는 추가하지 않았다.
+- Web Vitest 10건과 TypeScript 포함 Vite 프로덕션 빌드가 통과했다. Chrome 127.0.0.1 렌더링에서 KPI 카드, AI 질문 블록, 전체 레이아웃을 확인했으며 API 미기동에 따른 기존 연결 경고 외 UI 이상은 없었다.
