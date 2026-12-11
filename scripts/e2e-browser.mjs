@@ -310,7 +310,41 @@ async function main() {
   await jsonRequest(apiBase, `/api/v1/revisions/${rlRevB.id}/bom-lines`, 'POST', { child_revision_id: rlChild2.revision.id, find_number: '0025', quantity: '1' });
   await releaseRevision(rlRevB, rlEcoB);
 
-  mockOidc = await startMockOidcProvider(oidcPort, webBase);
+  // 파일 통제 시나리오: 검사 통과·감염 파일 버전과 다른 사용자의 체크아웃 잠금을 업무 API로 만든다.
+  const fcNumber = `E2E-FC-${runId}`;
+  const fcSite = await jsonRequest(apiBase, '/api/v1/sites', 'POST', { code: `FC${runId}`, name: 'File control site' });
+  const fcDoc = await jsonRequest(apiBase, '/api/v1/documents', 'POST', {
+    document_number: `E2E-DOC-${runId}`, title: 'E2E 파일 통제 도면', classification: 'DRAWING', site_id: fcSite.id,
+  });
+  const fcDocRev = await jsonRequest(apiBase, `/api/v1/documents/${fcDoc.id}/revisions`, 'POST', { revision: 'A' });
+  const fcPart = await partAndRevision(fcNumber, 'File control part');
+  await jsonRequest(apiBase, '/api/v1/object-relations', 'POST', {
+    source_type: 'PartRevision', source_id: fcPart.revision.id, target_type: 'DocumentRevision', target_id: fcDocRev.id, relation_type: 'Drawing',
+  });
+  // 업로드 세션 API는 MinIO(지역 조회)가 필요해 이 로컬 실행에서는 쓸 수 없다. 스캐너 결과와 같은 상태를 DB에 직접 둔다.
+  const seed = spawnSync(python, ['-I', '-c', `
+import sys
+from datetime import timedelta
+from axplm.database import SessionLocal
+from axplm.models import FileUploadSession, FileVersion, utc_now
+doc_id, rev_id = sys.argv[1:3]
+with SessionLocal() as db:
+    db.add(FileUploadSession(document_revision_id=rev_id, file_name='fc-infected.step', object_key=f'quarantine/{doc_id}/{rev_id}/infected',
+        expected_sha256='b' * 64, expected_size_bytes=4, content_type='model/step', status='INFECTED', error='EICAR-Test-Signature',
+        expires_at=utc_now() + timedelta(minutes=15), created_by='browser-e2e'))
+    db.add(FileVersion(document_revision_id=rev_id, version=1, file_name='fc-clean.step', object_key=f'documents/{doc_id}/{rev_id}/clean/fc-clean.step',
+        sha256='b' * 64, size_bytes=4, content_type='model/step', scan_status='CLEAN', created_by='browser-e2e'))
+    db.commit()
+`, fcDoc.id, fcDocRev.id], {
+    cwd: tempDir,
+    env: { ...process.env, PYTHONPATH: path.join(apiDir, 'src'), AXPLM_DATABASE_URL: 'sqlite:///./browser-e2e.db' },
+    encoding: 'utf-8',
+  });
+  assert.equal(seed.status, 0, `file control seed failed: ${seed.stderr}`);
+  const otherUser = { 'X-User-ID': 'e2e-other', 'X-Roles': 'designer', 'X-Site-IDs': fcSite.id };
+  await jsonRequest(apiBase, `/api/v1/document-revisions/${fcDocRev.id}/checkout`, 'POST', undefined, otherUser);
+
+  mockOidc =await startMockOidcProvider(oidcPort, webBase);
 
   start('web', process.execPath, [path.join(webDir, 'node_modules', 'vite', 'bin', 'vite.js'), '--config', path.join(webDir, 'vite.config.ts'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], {
     cwd: webDir,
@@ -356,11 +390,17 @@ async function main() {
 
   await cdp.evaluate(`document.querySelector('input[aria-label="통합검색"]').focus()`);
   await cdp.send('Input.insertText', { text: topNumber });
+  check('Autocomplete suggests part by number prefix', await browserWait('Autocomplete', `[...document.querySelectorAll('.search-suggestions [role="option"]')].some(el => el.innerText.includes(${JSON.stringify(topNumber)}))`));
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await cdp.evaluate(`document.querySelector('.global-search').requestSubmit()`);
   check('Search result shown', await browserWait('Search results', `location.pathname === '/search' && [...document.querySelectorAll('section table tbody tr')].some(row => row.innerText.includes(${JSON.stringify(topNumber)}))`));
   check('Search uses DB mode', await browserWait('Search DB mode', `document.querySelector('.search-mode')?.innerText.includes('DB 검색')`));
+  await cdp.evaluate(`(() => { const el = document.querySelector('select[aria-label="상태 필터"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, 'Obsolete'); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await clickByText('.search-filters button', '필터 적용');
+  check('State filter narrows search to none', await browserWait('State filter', `location.search.includes('state=Obsolete') && document.body.innerText.includes('권한 범위에서 일치하는 결과가 없습니다.')`));
+  await clickByText('.search-filters button', '필터 초기화');
+  check('Filter reset restores results', await browserWait('Filter reset', `!location.search.includes('state=') && [...document.querySelectorAll('section table tbody tr')].some(row => row.innerText.includes(${JSON.stringify(topNumber)}))`));
 
   await clickByText('.sidebar nav button', '변경');
   check('Change list rendered', await browserWait('Change list', `document.body.innerText.includes(${JSON.stringify(changeNumber)})`));
@@ -384,6 +424,24 @@ async function main() {
   check('Revision compare button enabled', await browserWait('Revision compare enabled', `(() => { const b = [...document.querySelectorAll('.object-actions button')].find(el => el.textContent.includes('리비전 비교')); return Boolean(b) && !b.disabled; })()`));
   await clickByText('.object-actions button', '리비전 비교');
   check('Part Redline shows moved find number', await browserWait('Part Redline', `document.querySelector('.redline-panel')?.innerText.includes('0020 → 0025')`));
+
+  await clickByText('.sidebar nav button', '제품');
+  await browserWait('File control part list', `document.body.innerText.includes(${JSON.stringify(fcNumber)})`);
+  await clickByText('.table-link', fcNumber);
+  await browserWait('File control part workspace', `document.querySelector('h1')?.innerText.includes(${JSON.stringify(fcNumber)})`);
+  await clickByText('.workspace-tabs button', '문서');
+  const toolbarHas = (text) => `document.querySelector('.document-files-toolbar')?.innerText.includes(${JSON.stringify(text)})`;
+  const uploadDisabled = `document.querySelector('.document-files-toolbar input[type="file"]')?.disabled`;
+  check('Failed upload shows infected state and reason', await browserWait('Failed uploads', `(() => { const t = document.querySelector('.document-file-failures')?.innerText ?? ''; return t.includes('감염 격리') && t.includes('EICAR-Test-Signature'); })()`));
+  check('Download offered for clean file only', await cdp.evaluate(`[...document.querySelectorAll('.document-file-list:not(.document-file-failures) button')].filter(el => el.textContent.includes('다운로드')).length === 1`));
+  check('Other user checkout lock shown', await browserWait('Checkout lock', toolbarHas('e2e-other님이 체크아웃 중')));
+  check('Upload disabled while locked by another user', await cdp.evaluate(uploadDisabled));
+  check('Admin sees force release', await cdp.evaluate(`[...document.querySelectorAll('.document-files-toolbar button')].some(el => el.textContent.includes('강제 해제'))`));
+  await jsonRequest(apiBase, `/api/v1/document-revisions/${fcDocRev.id}/checkout/force-release`, 'POST', { reason: 'e2e release' });
+  await clickByText('.document-files-toolbar button', '새로고침');
+  check('Force release re-enables upload and checkout', await browserWait('Lock released', `${toolbarHas('체크아웃 없음')} && !(${uploadDisabled})`));
+  await clickByText('.document-files-toolbar button', '체크아웃');
+  check('Own checkout shows check-in', await browserWait('Own checkout', `${toolbarHas('내가 체크아웃 중')} && [...document.querySelectorAll('.document-files-toolbar button')].some(el => el.textContent.trim() === '체크인')`));
 
   const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(path.join(resultsDir, 'browser-e2e-change-impact.png'), Buffer.from(screenshot.data, 'base64'));

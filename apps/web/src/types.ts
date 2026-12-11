@@ -139,6 +139,17 @@ export interface FileUploadSession {
   status: 'AWAITING_UPLOAD' | 'CLEAN' | 'INFECTED' | 'ERROR' | 'EXPIRED';
   error: string | null;
   expires_at: string;
+  created_at?: string;
+}
+
+export interface DocumentCheckout {
+  revision_id: string;
+  state: string;
+  checked_out_by: string | null;
+  checked_out_at: string | null;
+  expires_at: string | null;
+  held_by_me: boolean;
+  can_force_release: boolean;
 }
 
 export interface AuditEvent {
@@ -185,6 +196,18 @@ export interface SavedSearch {
 export interface SearchFilters {
   object_type?: 'PartMaster' | 'Document' | '';
   classification?: string;
+  state?: string;
+  site_id?: string;
+  project_id?: string;
+  updated_from?: string;
+  updated_to?: string;
+}
+
+export interface SuggestItem {
+  object_type: 'PartMaster' | 'Document';
+  id: string;
+  number: string;
+  title: string;
 }
 
 export interface BomRedlineLine {
@@ -230,9 +253,20 @@ export interface IntegrationReconciliationItem {
   event_id: string;
   event_type: string;
   payload_hash: string | null;
-  targets: Partial<Record<'ERP' | 'MES', string>>;
+  targets: Partial<Record<IntegrationTarget, string>>;
+  target_details?: Partial<Record<IntegrationTarget, { attempts: number; last_error: string | null; updated_at: string }>>;
+  /** 대상별 필드 불일치. null은 0012 이전 기록이라 업무 필드를 대사하지 못한 상태. */
+  mismatches?: Partial<Record<IntegrationTarget, IntegrationMismatch[] | null>>;
   received_at: string;
   reconciled: boolean;
+}
+
+export type IntegrationTarget = 'ERP' | 'MES';
+
+export interface IntegrationMismatch {
+  path: string;
+  expected: unknown;
+  actual: unknown;
 }
 
 export interface IntegrationReconciliation {
@@ -240,6 +274,8 @@ export interface IntegrationReconciliation {
   event_count: number;
   reconciled_count: number;
   pending_count: number;
+  failed_count?: number;
+  mismatch_count?: number;
   items: IntegrationReconciliationItem[];
 }
 

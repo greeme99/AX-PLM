@@ -172,3 +172,13 @@
 - [x] API 39개, Web 12개, Ruff, Web 프로덕션 빌드, Mock OIDC Chrome E2E 38개와 diff 검사를 통과했다.
 - [x] 신규 기준선 체크섬에 참조지정자·효력일을 포함하고 재배번 탐색을 선형화했다(3,000×3,000 라인 0.12초).
 - [ ] 실제 PostgreSQL에 0011 적용 및 격리 Compose 관통시험. Docker Desktop 엔진 미기동과 로컬 PostgreSQL 부재로 미실행하며 PASS로 계산하지 않는다.
+
+## 2026-12-11 PLM-09 외부 증분 반입
+
+- [x] PLM-06·07은 main 포함, PLM-08은 mkharry 포함, PLM-09만 신규 증분임을 비교하고 `origin/mkharry@c6f11ce`를 기준선으로 선택했다.
+- [x] 원본 `PLM-09.md`를 `Source_Move/`에 보존하고 SHA-256(`65D384EFADF7D6AEBE2165EBDE6D98CEE1A8D57B7ABC962080E79F0B5E7F37AD`)을 확인했다.
+- [x] 통합 전달 대사·재처리, 문서 파일 정책·실패 이력·체크아웃, 검색 필터·자동완성·저장 검색 증분을 기존 PLM-08 기능과 병합했다.
+- [x] PostgreSQL 마이그레이션 0012·0013과 Compose 스키마 검증을 반영하고 OpenAPI 3.1 산출물을 갱신했다.
+- [x] API 86개, Ruff, Web 27개, 프로덕션 빌드, Mock OIDC Chrome E2E 55개를 통과했다.
+- [x] 격리 Compose에서 PostgreSQL 0001–0013, Keycloak, OpenSearch, Outbox→NATS→검색 투영, MinIO, ClamAV 관통시험 14개를 통과했다.
+- [x] OpenSearch 최초 인덱스 생성의 일시적 지연에 제한 재시도를 적용하고 회귀시험 2개로 고정했다.
