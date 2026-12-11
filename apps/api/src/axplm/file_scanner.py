@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import socket
 import struct
 import time
@@ -14,8 +15,10 @@ from .config import get_settings
 from .database import SessionLocal
 from .models import FileUploadSession, utc_now
 from .schemas import FileScanResult
-from .services import finalize_file_upload_session
+from .services import active_checkout, finalize_file_upload_session
 from .storage import ObjectStorage, get_object_storage
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -103,6 +106,13 @@ def process_once(
                 promoted_object_key = None
                 if status == "CLEAN":
                     revision = upload_session.document_revision
+                    db.refresh(revision)  # 다른 프로세스의 최신 체크아웃을 읽는다.
+                    holder = active_checkout(revision)
+                    if holder is not None and holder != upload_session.created_by:
+                        # 일시적 잠금이다: 파일을 지우지 않고 다음 폴링에서 재시도한다.
+                        # 업로드 세션 만료가 상한이며, finalize도 잠금을 다시 막는다.
+                        continue
+                if status == "CLEAN":
                     promoted_object_key = (
                         f"documents/{revision.document_id}/{revision.id}/"
                         f"{upload_session.id}/{upload_session.file_name}"
@@ -125,7 +135,9 @@ def process_once(
                 processed += 1
             except Exception as exc:  # retry transient storage, scanner, and database failures
                 db.rollback()
-                upload_session.error = str(exc)[:2000]
+                # 사용자에게 보이는 사유에는 예외 원문(호스트·자격 등)을 넣지 않고 로그에만 남긴다.
+                logger.exception("file scan attempt failed", extra={"upload": upload_session.id})
+                upload_session.error = f"Scan attempt failed ({type(exc).__name__}); retrying"
                 db.commit()
                 failed += 1
     return processed, failed

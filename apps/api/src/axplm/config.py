@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     minio_bucket: str = "axplm-files"
     minio_secure: bool = False
     upload_session_minutes: int = 15
+    # 쉼표 구분 허용 확장자. 형식별 content-type 대응은 file_policy.CONTENT_TYPES에 둔다.
+    allowed_file_extensions: str = (
+        "pdf,docx,xlsx,pptx,dwg,dxf,step,stp,igs,iges,png,jpg,jpeg,zip,txt,csv"
+    )
+    checkout_hours: int = 24
     clamav_host: str = "localhost"
     clamav_port: int = 3310
     file_scanner_poll_seconds: float = 2.0

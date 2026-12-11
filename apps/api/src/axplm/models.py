@@ -143,6 +143,11 @@ class DocumentRevision(Base):
     created_by: Mapped[str] = mapped_column(String(200), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_by: Mapped[str] = mapped_column(String(200), nullable=False)
+    checked_out_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    checkout_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     document: Mapped[Document] = relationship(back_populates="revisions")
     files: Mapped[list[FileVersion]] = relationship(
@@ -307,6 +312,11 @@ class BomBaselineLine(Base):
     unit: Mapped[str] = mapped_column(String(16), nullable=False)
     alternate_group: Mapped[str | None] = mapped_column(String(100), nullable=True)
     alternate_priority: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    reference_designators: Mapped[str | None] = mapped_column(Text, nullable=True)
+    effective_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 0011 이전 기준선은 False: 참조지정자·효력일을 기록하지 않아 비교에서 제외한다.
+    spec_recorded: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     baseline: Mapped[BomBaseline] = relationship(back_populates="lines")
 
@@ -358,6 +368,13 @@ class IntegrationDelivery(Base):
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    # 적용 시점에 모의 ERP/MES가 PLM 원본에서 읽어 보관한 업무 필드. 0012 이전 기록은 None.
+    projection: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
 
 
 class IdempotencyRecord(Base):

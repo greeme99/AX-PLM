@@ -20,7 +20,7 @@
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, input { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible, a:focus-visible {
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
   outline: 3px solid #84adff;
   outline-offset: 2px;
 }
@@ -323,13 +323,14 @@ tbody tr:hover { background: #f8faff; }
 .global-search-wrap { position: relative; min-width: 0; }
 .search-suggestions { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: white; box-shadow: 0 10px 24px #10182824; }
 .search-suggestions button { display: grid; width: 100%; grid-template-columns: 48px minmax(100px, auto) 1fr; gap: 10px; align-items: center; padding: 11px 13px; border: 0; border-bottom: 1px solid #edf0f4; background: white; text-align: left; }
-.search-suggestions button:hover, .search-suggestions button:focus { background: #f8faff; }
+.search-suggestions button:hover, .search-suggestions button:focus, .search-suggestions button.is-active { background: #f8faff; }
+.search-filters .field-error { color: var(--danger); font-size: 12px; align-self: center; }
 .search-suggestions button span, .search-suggestions button small { color: var(--muted); font-size: 11px; }
 .search-suggestions button strong { color: var(--brand); font-size: 12px; }
 .saved-search-form { display: flex; gap: 8px; }
 .saved-search-form input { flex: 1; min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; }
 .search-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
-.search-filters label { display: grid; min-width: 180px; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.search-filters label { display: grid; min-width: 140px; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .search-filters select, .search-filters input { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); }
 .search-filters input { min-width: 220px; }
 .saved-search-list { margin: 14px 0 0; padding: 0; list-style: none; }
@@ -341,7 +342,8 @@ tbody tr:hover { background: #f8faff; }
 .redline-toolbar > span { flex: 1; color: var(--muted); font-size: 12px; }
 .redline-panel { margin-top: 14px; }
 .redline-counts { display: flex; gap: 8px; margin: 0 0 14px; }
-.redline-counts span { padding: 5px 10px; border-radius: 999px; background: #f2f4f7; font-size: 12px; font-weight: 700; }
+.redline-counts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: var(--surface); font-size: 12px; font-weight: 700; }
+.redline-counts button[aria-pressed="true"] { border-color: var(--brand); color: var(--surface); background: var(--brand); }
 .redline-row--added { background: #ecfdf3; }
 .redline-row--removed { color: #b42318; background: #fef3f2; }
 .redline-row--modified { background: #fffaeb; }
@@ -357,6 +359,12 @@ tbody tr:hover { background: #f8faff; }
 .file-scan { padding: 3px 7px; border-radius: 999px; font-weight: 700; }
 .file-scan--clean { color: #067647 !important; background: #ecfdf3; }
 .file-scan--infected, .file-scan--error { color: #b42318 !important; background: #fef3f2; }
+.file-scan--expired { color: var(--warning) !important; background: #fffaeb; }
+.document-file-failures { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.file-failure-reason { color: var(--muted); font-size: 12px; }
+.file-lock { color: var(--muted); font-size: 12px; }
+.file-lock--held { color: var(--warning); font-weight: 700; }
+.document-files-toolbar label.is-disabled { opacity: 0.5; cursor: not-allowed; }
 
 @media (max-width: 1080px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

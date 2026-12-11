@@ -10,9 +10,12 @@ from sqlalchemy import select
 from .config import get_settings
 from .database import SessionLocal
 from .models import Document, PartMaster
-from .search import OpenSearchBackend
+from .nats_retry import retry_or_terminate
+from .search import OpenSearchBackend, SearchUnavailable
 
 logger = logging.getLogger(__name__)
+INDEX_STARTUP_ATTEMPTS = 12
+INDEX_STARTUP_DELAY_SECONDS = 5
 
 
 def part_record(part: PartMaster) -> dict:
@@ -62,7 +65,7 @@ async def consume_forever(backend: OpenSearchBackend) -> None:
     from nats.js.errors import NotFoundError
 
     settings = get_settings()
-    await asyncio.to_thread(backend.ensure_index)
+    await ensure_index_available(backend)
     client = await nats.connect(settings.nats_url, name="axplm-search-indexer")
     jetstream = client.jetstream()
     try:
@@ -87,9 +90,26 @@ async def consume_forever(backend: OpenSearchBackend) -> None:
                     await message.ack()
                 except Exception:
                     logger.exception("search indexing failed")
-                    await message.nak()
+                    await retry_or_terminate(message)
     finally:
         await client.drain()
+
+
+async def ensure_index_available(
+    backend: OpenSearchBackend,
+    *,
+    attempts: int = INDEX_STARTUP_ATTEMPTS,
+    delay: float = INDEX_STARTUP_DELAY_SECONDS,
+) -> None:
+    for attempt in range(1, attempts + 1):
+        try:
+            await asyncio.to_thread(backend.ensure_index)
+            return
+        except SearchUnavailable:
+            if attempt == attempts:
+                raise
+            logger.warning("OpenSearch index is not ready; retrying (%s/%s)", attempt, attempts)
+            await asyncio.sleep(delay)
 
 
 def main() -> int:

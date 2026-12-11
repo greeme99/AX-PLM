@@ -47,9 +47,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Compose 서비스 시작 실패' }
 
     $resultPath = Join-Path $resultsDir 'compose-integration-result.txt'
-    & docker @composeArgs exec -T api python /app/scripts/compose_smoke.py 2>&1 |
-        Tee-Object -FilePath $resultPath
-    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL·Keycloak·MinIO·ClamAV·NATS·OpenSearch 통합시험 실패' }
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & docker @composeArgs exec -T api python /app/scripts/compose_smoke.py 2>&1 |
+            Tee-Object -FilePath $resultPath
+        $smokeExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    if ($smokeExitCode -ne 0) { throw 'PostgreSQL·Keycloak·MinIO·ClamAV·NATS·OpenSearch 통합시험 실패' }
 
     Write-Output "통합시험 통과. 결과: $resultPath"
     if ($KeepRunning) {

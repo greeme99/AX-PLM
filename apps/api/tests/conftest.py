@@ -1,6 +1,6 @@
 import os
 
-os.environ["AXPLM_DATABASE_URL"] = "sqlite:///./test_axplm.db"
+os.environ["AXPLM_DATABASE_URL"] = "sqlite://"
 os.environ["AXPLM_AUTH_MODE"] = "development"
 os.environ["AXPLM_AI_ENABLED"] = "false"
 
@@ -21,12 +21,18 @@ class FakeObjectStorage:
         return f"http://object-storage.test/{object_key}?signature=test"
 
 
-@pytest.fixture(autouse=True)
-def clean_database():
-    Base.metadata.drop_all(bind=engine)
+@pytest.fixture(scope="session", autouse=True)
+def schema():
     Base.metadata.create_all(bind=engine)
     yield
-    Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def clean_database(schema):
+    yield
+    with engine.begin() as connection:
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(table.delete())
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -150,14 +151,17 @@ class BomNode(BaseModel):
 class BomRedlineItem(BaseModel):
     find_number: str
     change: str
+    previous_find_number: str | None = None
     changed_fields: list[str] = Field(default_factory=list)
     before: dict | None = None
     after: dict | None = None
 
 
 class BomRedlineRead(BaseModel):
-    baseline_id: str
-    comparison_baseline_id: str
+    baseline_id: str | None = None
+    comparison_baseline_id: str | None = None
+    revision_id: str | None = None
+    comparison_revision_id: str | None = None
     items: list[BomRedlineItem]
     counts: dict[str, int]
 
@@ -230,6 +234,20 @@ class FileUploadRead(OrmModel):
     created_by: str
     completed_at: datetime | None
     upload_url: str | None = None
+
+
+class CheckoutRead(BaseModel):
+    revision_id: str
+    state: str
+    checked_out_by: str | None
+    checked_out_at: datetime | None
+    expires_at: datetime | None
+    held_by_me: bool
+    can_force_release: bool
+
+
+class CheckoutForceRelease(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class FileScanResult(BaseModel):
@@ -409,6 +427,32 @@ class SearchRead(BaseModel):
     mode: str
 
 
+class SuggestItem(BaseModel):
+    object_type: str
+    id: str
+    number: str
+    title: str
+
+
+class SuggestRead(BaseModel):
+    items: list[SuggestItem]
+
+
+SAVED_SEARCH_FILTER_KEYS = (
+    "object_type",
+    "classification",
+    "state",
+    "site_id",
+    "project_id",
+    "updated_from",
+    "updated_to",
+)
+
+
+FILTER_MAX_LENGTH = {"classification": 50, "site_id": 36}
+FILTER_MAX_LENGTH = {k: FILTER_MAX_LENGTH.get(k, 100) for k in SAVED_SEARCH_FILTER_KEYS}
+
+
 class SavedSearchCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     query: str = Field(min_length=2, max_length=200)
@@ -418,6 +462,23 @@ class SavedSearchCreate(BaseModel):
     def nonblank_values(self):
         if not self.name.strip() or len(self.query.strip()) < 2:
             raise ValueError("name and query must contain nonblank text")
+        clean: dict[str, str | None] = {}
+        for key in SAVED_SEARCH_FILTER_KEYS:
+            value = (self.filters.get(key) or "").strip() or None
+            if value is not None:
+                if len(value) > FILTER_MAX_LENGTH[key]:
+                    raise ValueError(f"filter {key} is too long")
+                if key == "object_type" and value not in {"PartMaster", "Document"}:
+                    raise ValueError("invalid object_type filter")
+                if key == "state" and value not in {s.value for s in PartState}:
+                    raise ValueError("invalid state filter")
+                if key in {"updated_from", "updated_to"}:
+                    value = date.fromisoformat(value).isoformat()
+            clean[key] = value
+        start, stop = clean["updated_from"], clean["updated_to"]
+        if start and stop and start > stop:
+            raise ValueError("updated_from must not be after updated_to")
+        self.filters = clean
         return self
 
 
@@ -457,3 +518,7 @@ class ErrorBody(BaseModel):
     message: str
     details: dict = Field(default_factory=dict)
     correlation_id: str
+
+
+class DeliveryReprocess(BaseModel):
+    target_system: Literal["ERP", "MES"]
