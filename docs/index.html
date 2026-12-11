@@ -31,7 +31,7 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
     }
     .num { font-variant-numeric: tabular-nums; }
@@ -268,7 +268,7 @@
     <div class="brand">
       <strong>AX-PLM</strong>
       <span class="hq-badge">PLM HQ</span>
-      <span class="demo-pill">Static Demo · On-Prem PLM</span>
+      <span class="demo-pill">v1.3.0 · PLM-09 Static Demo</span>
     </div>
     <div class="top-tools">
       <input id="globalSearch" class="search-box" type="search" placeholder="⌕ 제품, Revision, BOM, ECR/ECO 검색" />
@@ -314,6 +314,7 @@
     <button data-view="ebom">EBOM·Where-used</button>
     <button data-view="eco">변경 관리 (ECR/ECO)</button>
     <button data-view="docs">설계 문서·특별특성</button>
+    <button data-view="ops">연계·규제·EOL</button>
   </nav>
 
   <div class="recent-bar">
@@ -328,18 +329,23 @@
     <aside class="sidebar">
       <div class="sidebar-head">
         <strong>AX-PLM Core</strong>
-        <small>3개 영역 · G2-3 완결</small>
+        <small>5개 영역 · PLM-09 / v1.3.0</small>
       </div>
       <div class="side-group">
         <h3>제품 데이터</h3>
         <button class="side-item active" data-view="overview"><span>• Digital Thread 관제</span><span class="side-tag">KPI</span></button>
         <button class="side-item" data-view="parts"><span>• 품목 · 리비전</span><span class="side-tag">ETag</span></button>
-        <button class="side-item" data-view="ebom"><span>• EBOM · Where-Used</span><span class="side-tag">BOM</span></button>
+        <button class="side-item" data-view="ebom"><span>• EBOM · Redline</span><span class="side-tag">PLM-08</span></button>
       </div>
       <div class="side-group">
-        <h3>변경 · 문서 · 감사</h3>
+        <h3>변경 · 문서 · 연계</h3>
         <button class="side-item" data-view="eco"><span>• ECR/ECO · 승인 Inbox</span><span class="side-tag">CCB</span></button>
-        <button class="side-item" data-view="docs"><span>• 문서 · 도면 · 감사</span><span class="side-tag">SHA-256</span></button>
+        <button class="side-item" data-view="docs"><span>• 문서 · 체크아웃 · 감사</span><span class="side-tag">PLM-09</span></button>
+        <button class="side-item" data-view="ops"><span>• ERP/MES 대사 · 규제/EOL</span><span class="side-tag">R1.2/3</span></button>
+      </div>
+      <div class="side-group">
+        <h3>진척 리포트</h3>
+        <a class="side-item" href="reports/AX-PLM-development-progress-v1.3.0.html" target="_blank" rel="noopener" style="text-decoration:none;"><span>• 개발진척 대시보드</span><span class="side-tag">v1.3.0</span></a>
       </div>
     </aside>
 
@@ -402,7 +408,8 @@
           <div class="domain-tile t-purple" onclick="switchView('parts')"><strong>제품·Revision</strong><small>마스터·유효일자</small></div>
           <div class="domain-tile t-cyan" onclick="switchView('ebom')"><strong>EBOM·Where-used</strong><small>구성·역전개</small></div>
           <div class="domain-tile t-green" onclick="switchView('eco')"><strong>ECR·ECO 변경관리</strong><small>영향분석·릴리즈</small></div>
-          <div class="domain-tile t-blue" onclick="switchView('docs')"><strong>설계 문서·감사</strong><small>SHA-256·이력</small></div>
+          <div class="domain-tile t-blue" onclick="switchView('docs')"><strong>설계 문서·체크아웃</strong><small>잠금·SHA-256</small></div>
+          <div class="domain-tile t-purple" onclick="switchView('ops')"><strong>연계·규제·EOL</strong><small>대사·RoHS/EOL</small></div>
         </div>
 
         <div class="grid-2">
@@ -486,6 +493,19 @@
             <div id="wuResult"></div>
           </div>
         </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><h2>EBOM 리비전 Redline 비교 (Rev A → Rev B · PLM-08)</h2><span class="hint">Find Number 이동·수량 변경·추가/삭제 비교 및 CSV 수식주입 방어 내보내기</span></div>
+            <button class="btn btn-primary" onclick="exportRedlineCsv()">⬇ Redline CSV 내보내기</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>구분</th><th>Find No.</th><th>하위 품번</th><th>품명</th><th>이전 (Rev A)</th><th>현재 (Rev B)</th><th>비고</th></tr></thead>
+              <tbody id="redlineTbody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- 4. ECR/ECO & APPROVAL INBOX -->
@@ -527,17 +547,26 @@
         </div>
         <div class="grid-2">
           <div class="panel">
-            <div class="panel-head"><h2>품목–문서 Digital Thread</h2></div>
+            <div class="panel-head">
+              <h2>품목–문서 Digital Thread &amp; 체크아웃 잠금 (PLM-09)</h2>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span class="badge b-amber" id="checkoutStatus">체크아웃 없음</span>
+                <button class="btn" id="checkoutBtn" onclick="toggleCheckout()">🔒 체크아웃</button>
+              </div>
+            </div>
             <div class="tbl-wrap">
               <table>
-                <thead><tr><th>문서번호</th><th>파일명</th><th>연결 품번</th><th>SHA-256 (앞 12자)</th><th>상태</th></tr></thead>
-                <tbody>
-                  <tr><td class="num">DOC-CAD-001</td><td>PRD-E2E-001_RevB.step</td><td class="num">PRD-E2E-001</td><td><code>a94f3c81e20b</code></td><td><span class="badge b-green">RELEASED</span></td></tr>
-                  <tr><td class="num">DOC-SCH-014</td><td>MAIN-PCB-SCH_RevB.pdf</td><td class="num">SEMI-E2E-001</td><td><code>71d29f4a08c1</code></td><td><span class="badge b-green">RELEASED</span></td></tr>
-                  <tr><td class="num">DOC-SPC-009</td><td>MCU-32BIT-Datasheet.pdf</td><td class="num">RM-E2E-001</td><td><code>4b8e110c9a3f</code></td><td><span class="badge b-green">RELEASED</span></td></tr>
-                  <tr><td class="num">DOC-ECO-022</td><td>Thermal_Sim_Report.pdf</td><td class="num">PRD-E2E-001</td><td><code>f02c77ab51d9</code></td><td><span class="badge b-blue">IN_REVIEW</span></td></tr>
-                </tbody>
+                <thead><tr><th>문서번호</th><th>파일명</th><th>연결 품번</th><th>SHA-256 (앞 12자)</th><th>상태</th><th>통제 다운로드</th></tr></thead>
+                <tbody id="docTbody"></tbody>
               </table>
+            </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);">
+              <strong style="font-size:12px;color:var(--muted);">최근 업로드 실패/격리 이력 (PLM-09 B-10)</strong>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;">
+                <span class="badge b-red">감염 격리 · eicar_test.step (EICAR-Test-Signature)</span>
+                <span class="badge b-amber">세션 만료 · draft_old.dwg (EXPIRED)</span>
+                <span class="badge b-gray">형식 거부 · tool.exe.pdf (422 FILE_TYPE_NOT_ALLOWED)</span>
+              </div>
             </div>
           </div>
 
@@ -549,6 +578,47 @@
                 <tbody id="auditTbody"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. INTEGRATIONS & COMPLIANCE/EOL -->
+      <section id="view-ops" class="view">
+        <div class="page-head">
+          <div>
+            <h1>연계 대사 (PLM-09 B-09) &amp; 규제·EOL 롤업 (R1.2 / R1.3)</h1>
+            <p>모의 ERP/MES 업무 필드 대사·수동 재처리 및 상위 EBOM RoHS/REACH·단종(EOL) 리스크를 확인합니다.</p>
+          </div>
+          <a class="btn btn-primary" href="reports/AX-PLM-development-progress-v1.3.0.html" target="_blank" rel="noopener">📊 v1.3.0 진척 대시보드 ↗</a>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>ERP / MES 릴리스 전달 대사 및 오류 재처리</h2>
+            <span class="hint">불일치·실패 대상은 관리자 재처리(POST /integrations/deliveries/{event_id}/reprocess)로 재동기화</span>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>이벤트 ID (ECO)</th><th>대상</th><th>상태</th><th>시도</th><th>필드 불일치</th><th>조치</th></tr></thead>
+              <tbody id="reconTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>RoHS / REACH EBOM 롤업 &amp; 공용부품 EOL 리스크</h2>
+            <span class="badge b-red">PRD-E2E-001 Rev B · RoHS 경고 1건 · EOL 1건</span>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>품번</th><th>품명</th><th>RoHS</th><th>REACH</th><th>수명 리스크</th><th>공용 사용처</th><th>대체품</th></tr></thead>
+              <tbody>
+                <tr><td class="num"><strong>RM-E2E-001</strong></td><td>MCU 32-Bit 칩셋</td><td><span class="badge b-green">COMPLIANT</span></td><td><span class="badge b-green">COMPLIANT</span></td><td><span class="badge b-green">ACTIVE</span></td><td>3개 상위품목 (공용)</td><td>—</td></tr>
+                <tr><td class="num"><strong>RM-E2E-002</strong></td><td>전원 레귤레이터 IC</td><td><span class="badge b-red">NON_COMPLIANT</span></td><td><span class="badge b-green">COMPLIANT</span></td><td><span class="badge b-red">EOL (2027-06)</span></td><td>2개 상위품목 (공용)</td><td class="num"><code>RM-E2E-009</code></td></tr>
+                <tr><td class="num"><strong>MECH-HS-01</strong></td><td>알루미늄 방열판 1.5mm</td><td><span class="badge b-green">COMPLIANT</span></td><td><span class="badge b-green">COMPLIANT</span></td><td><span class="badge b-amber">NRND</span></td><td>1개 상위품목</td><td>검토 중</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -802,7 +872,94 @@
       </tr>`).join("");
     }
 
-    renderEcoChart(); renderParts(); renderBom(); showWhereUsed("RM-E2E-001"); renderEcos(); renderAudits();
+    const redlineRows = [
+      { kind: "MOVED", find: "0020 → 0025", part: "RM-E2E-002", name: "전원 레귤레이터 IC", prev: "1 EA (0020)", next: "1 EA (0025)", note: "Find Number 재배번" },
+      { kind: "MODIFIED", find: "0030", part: "MECH-HS-01", name: "알루미늄 방열판", prev: "1.2mm · 1 EA", next: "1.5mm · 1 EA", note: "방열 성능 개선" },
+      { kind: "ADDED", find: "0040", part: "RM-PAD-02", name: "서멀 패드 3W/mK", prev: "—", next: "2 EA", note: "ECO-2026-022 추가" }
+    ];
+    const demoDocs = [
+      { no: "DOC-CAD-001", file: "PRD-E2E-001_RevB.step", part: "PRD-E2E-001", sha: "a94f3c81e20b", status: "RELEASED" },
+      { no: "DOC-SCH-014", file: "MAIN-PCB-SCH_RevB.pdf", part: "SEMI-E2E-001", sha: "71d29f4a08c1", status: "RELEASED" },
+      { no: "DOC-SPC-009", file: "MCU-32BIT-Datasheet.pdf", part: "RM-E2E-001", sha: "4b8e110c9a3f", status: "RELEASED" },
+      { no: "DOC-ECO-022", file: "Thermal_Sim_Report.pdf", part: "PRD-E2E-001", sha: "f02c77ab51d9", status: "IN_WORK" }
+    ];
+    let checkoutHolder = null;
+    const reconItems = [
+      { eventId: "ECO-2026-021", target: "ERP", status: "APPLIED", attempts: 1, mismatch: "일치 (0건)" },
+      { eventId: "ECO-2026-021", target: "MES", status: "FAILED", attempts: 2, mismatch: "baselines.b1.checksum (stale → current)" }
+    ];
+
+    function renderRedline() {
+      const badgeMap = { ADDED: "b-green", MODIFIED: "b-blue", MOVED: "b-amber", REMOVED: "b-red" };
+      document.getElementById("redlineTbody").innerHTML = redlineRows.map(r => `<tr>
+        <td><span class="badge ${badgeMap[r.kind] || "b-gray"}">${r.kind}</span></td>
+        <td class="num">${r.find}</td><td class="num"><strong>${r.part}</strong></td><td>${r.name}</td>
+        <td>${r.prev}</td><td>${r.next}</td><td style="font-size:12px;color:var(--muted)">${r.note}</td>
+      </tr>`).join("");
+    }
+    function exportRedlineCsv() {
+      const csvSafe = (v) => { const s = String(v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+      const lines = [["kind","find_number","part_number","name","prev","next","note"].join(",")].concat(
+        redlineRows.map(r => [r.kind, r.find, r.part, r.name, r.prev, r.next, r.note].map(x => `"${csvSafe(x).replace(/"/g, '""')}"`).join(","))
+      );
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "PRD-E2E-001_RevA_vs_RevB_redline.csv"; a.click();
+      addAudit("REDLINE_CSV_EXPORTED", "PRD-E2E-001 Rev A → Rev B");
+      showBanner("success", "UTF-8 BOM 및 수식주입 방어가 적용된 Redline CSV를 내려받았습니다.");
+    }
+    function renderDocs() {
+      document.getElementById("docTbody").innerHTML = demoDocs.map(d => `<tr>
+        <td class="num">${d.no}</td><td>${d.file}</td><td class="num">${d.part}</td><td><code>${d.sha}</code></td>
+        <td>${stBadge(d.status)}</td>
+        <td><button class="btn" onclick="downloadControlled('${d.file}')">⬇ 다운로드</button></td>
+      </tr>`).join("");
+      const st = document.getElementById("checkoutStatus"), btn = document.getElementById("checkoutBtn");
+      if (checkoutHolder) {
+        st.textContent = `${checkoutHolder} 체크아웃 중 (24h)`; st.className = "badge b-red";
+        btn.textContent = checkoutHolder === state.role ? "🔓 체크인" : "⚠ 강제 해제";
+      } else {
+        st.textContent = "체크아웃 없음"; st.className = "badge b-gray";
+        btn.textContent = "🔒 체크아웃";
+      }
+    }
+    function toggleCheckout() {
+      if (!checkoutHolder) {
+        checkoutHolder = state.role;
+        addAudit("DOC_CHECKED_OUT", "DOC-ECO-022 (24h lock)");
+        showBanner("info", `DOC-ECO-022를 ${state.role} 계정으로 체크아웃했습니다. 타 사용자 업로드가 차단됩니다.`);
+      } else if (checkoutHolder === state.role) {
+        checkoutHolder = null;
+        addAudit("DOC_CHECKED_IN", "DOC-ECO-022");
+        showBanner("success", "DOC-ECO-022 체크인을 완료했습니다.");
+      } else {
+        if (state.role !== "plm.ccb") return showBanner("warn", "403 Forbidden: 타인 체크아웃 강제 해제는 관리자(plm.ccb)만 가능합니다.");
+        checkoutHolder = null;
+        addAudit("DOC_CHECKOUT_FORCE_RELEASED", "DOC-ECO-022 (관리자 해제)");
+        showBanner("success", "관리자 권한으로 DOC-ECO-022 체크아웃 잠금을 강제 해제했습니다.");
+      }
+      renderDocs();
+    }
+    function downloadControlled(file) {
+      addAudit("FILE_VERSION_DOWNLOADED", `${file} (CLEAN · nosniff · CSP sandbox)`);
+      showBanner("success", `통제 다운로드 검증 통과: ${file} (CLEAN 확인 및 감사로그 기록 완료).`);
+    }
+    function renderRecon() {
+      document.getElementById("reconTbody").innerHTML = reconItems.map((r, i) => `<tr>
+        <td class="num"><strong>${r.eventId}</strong></td><td><strong>${r.target}</strong></td>
+        <td><span class="badge ${r.status === "APPLIED" ? "b-green" : "b-red"}">${r.status}</span></td>
+        <td class="num">${r.attempts}회</td><td style="font-size:12px;"><code>${r.mismatch}</code></td>
+        <td>${r.status !== "APPLIED" ? `<button class="btn btn-blue" onclick="reprocessRecon(${i})">↻ 재처리</button>` : "—"}</td>
+      </tr>`).join("");
+    }
+    function reprocessRecon(i) {
+      if (state.role !== "plm.ccb") return showBanner("warn", "403 Forbidden: 연계 수동 재처리는 관리자(plm.ccb) 역할로 전환 후 실행하세요.");
+      reconItems[i].status = "APPLIED"; reconItems[i].attempts += 1; reconItems[i].mismatch = "일치 (0건 · 재동기화 완료)";
+      addAudit("INTEGRATION_REPROCESSED", `${reconItems[i].eventId} (${reconItems[i].target})`);
+      renderRecon();
+      showBanner("success", `${reconItems[i].eventId} ${reconItems[i].target} 전달을 현재 PLM 원본 기준으로 재처리 완료했습니다.`);
+    }
+
+    renderEcoChart(); renderParts(); renderBom(); showWhereUsed("RM-E2E-001"); renderRedline(); renderEcos(); renderDocs(); renderRecon(); renderAudits();
   </script>
 </body>
 </html>
