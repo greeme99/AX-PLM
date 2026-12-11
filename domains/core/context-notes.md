@@ -360,6 +360,13 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - 검증 결과: API `39 passed`, Ruff `All checks passed`, Web `12 passed`, Vite production build PASS, Mock OIDC Chrome 업무 E2E `38 checks PASS`, `git diff --check` PASS. 최초 샌드박스 실행은 Chrome Crashpad 권한으로 DevTools 연결 전에 실패했으나 동일 스크립트의 승인 실행에서 전 구간을 통과했다. Web lint는 기존 `package.json`에 `eslint` 의존성이 없어 실행 불가했으며 새 의존성을 임의로 추가하지 않았다.
 - 실제 DB 검증은 Docker Desktop 시작 요청 후 엔진이 준비되지 않았고 로컬 PostgreSQL 5432/15432도 닫혀 있어 실행하지 못했다. 0011 적용과 Compose 관통은 미완료로 남기며 PR에서 CI와 실행 가능한 환경의 후속 검증을 요구한다.
 
+## 2026-12-10 별도 UI 정리
+
+- PLM-08 기능 PR과 분리한 `codex/ui-cleanup` 브랜치에서 기존 디자인 훅 지적 3건을 정리했다.
+- 전역 `DESIGN.md`에 맞춰 기본 글꼴 우선순위를 `Pretendard Variable`/`Pretendard`로 변경하고, KPI 카드의 4px 측면 색띠와 더 이상 쓰이지 않는 `accent` prop을 제거했다.
+- AI 질문 블록의 좌측 강조선은 기존 패널 테두리 색을 재사용한 1px 전체 테두리와 6px radius로 대체했다. 별도 예외 억제는 추가하지 않았다.
+- Web Vitest 10건과 TypeScript 포함 Vite 프로덕션 빌드가 통과했다. Chrome 127.0.0.1 렌더링에서 KPI 카드, AI 질문 블록, 전체 레이아웃을 확인했으며 API 미기동에 따른 기존 연결 경고 외 UI 이상은 없었다.
+
 ## 2026-12-11 PLM-09 외부 증분 검토 및 반입
 
 - GitHub 비교 결과 `origin/main@c92b2c7`, `origin/mkharry@c6f11ce`이며 mkharry가 main보다 2개 커밋 앞서고 main 고유 커밋은 없었다. PLM-06·07은 main에, PLM-08은 mkharry에 이미 반영돼 PLM-09 전용 브랜치 `codex/plm-09-import`를 mkharry에서 분기했다.
