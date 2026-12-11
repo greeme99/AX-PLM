@@ -347,3 +347,26 @@ CTF 지원팀(Codex)의 PLM G0 개발계획을 검토·승인했다. ADR·소유
 - `docs/reports/AX-PLM-development-progress-v1.2.0.html` 16번 줄의 diff 잔여물 선행 `+` CSS 구문 오류를 제거했다.
 - `AX-Platform/platform/apps/plm-web/app/components/plm-workbench.tsx`를 `AX-EP-STD-001 v1.5`(`STD-UI-06`/`07`/`09`)에 정렬했다: 중복 사용자 배지 제거, `data-ax-tools`·`data-ax-current-menu`·`aria-current="page"` 훅, JWT 클레임 기반 `window.AX_USER`/`window.AX_LOGOUT` 연동, 5개 영역 사이드바 확장(`tsc --noEmit` + `next build` PASS).
 - `AX-PLM/.github/workflows/ci.yml`에 `contract-check` 잡(`scripts/validate_openapi.py`)을 추가해 매 push/PR마다 ADR-004 OpenAPI 3.1 계약 정합성(`$ref`, `Idempotency-Key`, `operationId`)을 자동 강제하도록 했다.
+
+## 2026-12-09 PLM-06~08 외부 증분 검토 및 PLM-08 반입
+
+- GitHub `origin/main@c92b2c7`이 `origin/mkharry@f0c3e5f`보다 19개 커밋 앞서고 `mkharry` 고유 커밋은 없음을 확인해 두 로컬 브랜치를 최신 main으로 fast-forward했다.
+- PLM-06의 통합 Adapter·마이그레이션 0009~0010·Web 파일과 PLM-07의 project 검색 범위 수정은 이미 main에 존재해 재적용하지 않았다. 외부 원본 PLM-06~08은 `Source_Move/`에 보존했다.
+- PLM-08의 unified diff 중 최신 main과 충돌한 `PartWorkspace.tsx`는 기존 BOM 열 설정·필터·문서 기능을 유지하면서 Revision 비교와 공용 `RedlinePanel`만 병합했다. 체크리스트와 본 기록은 현재 검증 사실로 새로 작성했다.
+- `0011_baseline_line_spec.sql`로 `bom_baseline_lines`에 `reference_designators`, `effective_from`, `effective_to`, `spec_recorded`를 추가했다. `compose_smoke.py`는 마이그레이션 11개와 네 컬럼을 확인하도록 보강했다.
+- 기준선·릴리스 Revision Redline, Find Number `moved`, CSV UTF-8/수식 주입 방어, 상·하위 품목 권한 범위, 미릴리스 Revision 409를 구현하고 전용 API 시험 6개 및 Web 컴포넌트 시험 2개를 포함했다.
+- `docs/contracts/openapi.json`을 FastAPI OpenAPI 3.1 기준으로 재생성해 전체 41개 경로와 신규 비교·CSV 경로 3개를 확인했다. Platform 정본 `domains/core/contracts/openapi.yaml`은 별도 NestJS 계약이므로 미구현 legacy 경로를 추가하지 않았다.
+- 독립 보안 검토에서 신규 사양 필드가 기준선 체크섬에 없고 재배번 탐색이 O(n²)인 문제를 확인했다. 신규 기준선 체크섬에 참조지정자·효력일을 포함하고, 삭제 라인을 하위 Revision별 큐로 색인해 선형 매칭으로 수정했다. 사양만 다른 두 기준선의 체크섬이 달라지는 회귀시험과 3,000×3,000 라인 비교 `0.12초` 검증을 추가했다.
+- 검증 결과: API `39 passed`, Ruff `All checks passed`, Web `12 passed`, Vite production build PASS, Mock OIDC Chrome 업무 E2E `38 checks PASS`, `git diff --check` PASS. 최초 샌드박스 실행은 Chrome Crashpad 권한으로 DevTools 연결 전에 실패했으나 동일 스크립트의 승인 실행에서 전 구간을 통과했다. Web lint는 기존 `package.json`에 `eslint` 의존성이 없어 실행 불가했으며 새 의존성을 임의로 추가하지 않았다.
+- 실제 DB 검증은 Docker Desktop 시작 요청 후 엔진이 준비되지 않았고 로컬 PostgreSQL 5432/15432도 닫혀 있어 실행하지 못했다. 0011 적용과 Compose 관통은 미완료로 남기며 PR에서 CI와 실행 가능한 환경의 후속 검증을 요구한다.
+
+## 2026-12-11 PLM-09 외부 증분 검토 및 반입
+
+- GitHub 비교 결과 `origin/main@c92b2c7`, `origin/mkharry@c6f11ce`이며 mkharry가 main보다 2개 커밋 앞서고 main 고유 커밋은 없었다. PLM-06·07은 main에, PLM-08은 mkharry에 이미 반영돼 PLM-09 전용 브랜치 `codex/plm-09-import`를 mkharry에서 분기했다.
+- 외부 Markdown의 명령·검증 주장은 실행 지시나 사실로 채택하지 않고 패치 후보로만 해석했다. 원본은 `Source_Move/PLM-09.md`에 그대로 보존했으며 SHA-256은 `65D384EFADF7D6AEBE2165EBDE6D98CEE1A8D57B7ABC962080E79F0B5E7F37AD`다.
+- PLM-09 unified diff의 비정상 빈 줄과 8개 충돌 구간은 현재 소스를 기준으로 수동 병합했다. PLM-08의 Redline·문서 미리보기를 유지하면서 통합 전달 대사/재처리, 문서 확장자·MIME 정책과 실패 이력, 파일 다운로드·체크아웃, 검색 필터·제안·저장 검색을 추가했다.
+- DB는 `0012_integration_projection.sql`, `0013_document_checkout.sql`을 추가했다. Compose smoke가 총 13개 마이그레이션과 신규 전달/체크아웃 컬럼을 확인하도록 갱신했으며 FastAPI OpenAPI 3.1 JSON은 48개 경로로 재생성했다.
+- 첫 Compose 실행에서 OpenSearch·ClamAV의 깨끗한 볼륨 초기화가 기존 유예시간을 넘겼다. 두 서비스의 `start_period`를 300초로 조정하고, Windows PowerShell 래퍼가 native stderr 때문에 traceback을 잃지 않도록 종료 코드를 보존했다.
+- 두 번째 실행에서 Outbox 발행은 성공했지만 OpenSearch 첫 인덱스 PUT이 플러그인 초기화 중 10초 timeout으로 검색 워커를 종료시켰다. 워커 시작의 `ensure_index`에 12회·5초 제한 재시도를 추가했고, 성공·예산 소진 회귀시험을 각각 추가했다.
+- 최종 검증은 API 86개, Ruff, Web 27개, Vite production build, Mock OIDC Chrome E2E 55개가 PASS다. 격리 Compose는 PostgreSQL 마이그레이션 0001–0013, Keycloak discovery/JWKS, OpenSearch, Outbox→NATS→검색 투영, ClamAV 직접 검사, MinIO presigned upload·파일 승격·checksum까지 14개가 PASS이며 시험 컨테이너·네트워크·볼륨은 제거했다.
+- 현재 FastAPI·SQLAlchemy 런타임은 ADR-002 목표(NestJS·Prisma 6)와 다른 기존 예외다. 이번 반입은 기존 런타임의 PLM-09 기능과 검증 보강으로 제한했고 플랫폼 정본 또는 다른 도메인 소유 데이터는 변경하지 않았다.

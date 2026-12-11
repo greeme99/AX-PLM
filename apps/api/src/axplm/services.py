@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select
@@ -744,6 +744,17 @@ def finalize_file_upload_session(
     file_version = None
     if payload.status == "CLEAN":
         revision = upload_session.document_revision
+        holder = active_checkout(revision)
+        if holder is not None and holder != upload_session.created_by:
+            # 업로드 시작 뒤에 다른 사용자가 체크아웃했다면 새 파일 버전을 만들지 않는다.
+            upload_session.status = "ERROR"
+            upload_session.error = "Document revision was checked out by another user"
+            db.commit()
+            raise DomainError(
+                "DOCUMENT_CHECKED_OUT",
+                "Document revision is checked out by another user",
+                status_code=409,
+            )
         if revision.state == "Released":
             raise DomainError(
                 "RELEASED_DOCUMENT_IMMUTABLE",
@@ -842,11 +853,16 @@ def transition_document_revision(
             previous.version += 1
             previous.updated_at = utc_now()
             previous.updated_by = actor
-    before = {"state": revision.state, "version": revision.version}
+    before = {
+        "state": revision.state,
+        "version": revision.version,
+        "checked_out_by": active_checkout(revision),
+    }
     revision.state = target
     revision.version += 1
     revision.updated_at = utc_now()
     revision.updated_by = actor
+    _clear_checkout(revision)  # 상태가 바뀌면 작업 중 잠금은 의미가 없으므로 자동 해제한다.
     add_audit(
         db,
         actor=actor,
@@ -856,6 +872,105 @@ def transition_document_revision(
         before=before,
         after={"state": revision.state, "version": revision.version},
         reason=reason,
+        correlation_id=correlation_id,
+    )
+    db.commit()
+    return revision
+
+
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def active_checkout(revision: DocumentRevision) -> str | None:
+    """만료되지 않은 체크아웃 보유자. 만료 잠금은 별도 작업 없이 읽는 시점에 무시한다."""
+    if not revision.checked_out_by or revision.checkout_expires_at is None:
+        return None
+    if _aware(revision.checkout_expires_at) <= utc_now():
+        return None
+    return revision.checked_out_by
+
+
+def _clear_checkout(revision: DocumentRevision) -> None:
+    revision.checked_out_by = None
+    revision.checked_out_at = None
+    revision.checkout_expires_at = None
+
+
+def ensure_upload_allowed_by_checkout(revision: DocumentRevision, user_id: str) -> None:
+    holder = active_checkout(revision)
+    if holder is not None and holder != user_id:
+        raise DomainError(
+            "DOCUMENT_CHECKED_OUT",
+            "Document revision is checked out by another user",
+            status_code=409,
+        )
+
+
+def checkout_document_revision(
+    db: Session, revision: DocumentRevision, *, actor: str, correlation_id: str
+) -> DocumentRevision:
+    if revision.state != "InWork":
+        raise DomainError(
+            "CHECKOUT_NOT_ALLOWED",
+            "Only InWork document revisions can be checked out",
+            status_code=409,
+        )
+    db.refresh(revision, with_for_update=True)  # 동시 체크아웃 경합을 행 잠금으로 직렬화한다.
+    ensure_upload_allowed_by_checkout(revision, actor)
+    if active_checkout(revision) == actor:
+        return revision  # 이미 본인 잠금이면 만료를 연장하지 않는다(잠금 독점 방지).
+    now = utc_now()
+    revision.checked_out_by = actor
+    revision.checked_out_at = now
+    revision.checkout_expires_at = now + timedelta(hours=get_settings().checkout_hours)
+    add_audit(
+        db,
+        actor=actor,
+        action="document_revision.checked_out",
+        entity_type="DocumentRevision",
+        entity_id=revision.id,
+        after={"checkout_expires_at": revision.checkout_expires_at.isoformat()},
+        correlation_id=correlation_id,
+    )
+    db.commit()
+    return revision
+
+
+def release_document_checkout(
+    db: Session,
+    revision: DocumentRevision,
+    *,
+    actor: str,
+    correlation_id: str,
+    force_reason: str | None = None,
+) -> DocumentRevision:
+    """본인 체크인, 또는 force_reason을 준 관리자 강제 해제(역할 확인은 라우트에서)."""
+    db.refresh(revision, with_for_update=True)
+    holder = active_checkout(revision)
+    if holder is None:
+        raise DomainError(
+            "NOT_CHECKED_OUT", "Document revision is not checked out", status_code=409
+        )
+    if force_reason is None and holder != actor:
+        raise DomainError(
+            "DOCUMENT_CHECKED_OUT",
+            "Document revision is checked out by another user",
+            status_code=409,
+        )
+    _clear_checkout(revision)
+    add_audit(
+        db,
+        actor=actor,
+        action=(
+            "document_revision.checkout_force_released"
+            if force_reason is not None
+            else "document_revision.checked_in"
+        ),
+        entity_type="DocumentRevision",
+        entity_id=revision.id,
+        before={"checked_out_by": holder},
+        reason=force_reason,
         correlation_id=correlation_id,
     )
     db.commit()
@@ -1122,6 +1237,9 @@ def _release_eco(
                 "unit": line.unit,
                 "alternate_group": line.alternate_group,
                 "alternate_priority": line.alternate_priority,
+                "reference_designators": line.reference_designators,
+                "effective_from": line.effective_from.isoformat() if line.effective_from else None,
+                "effective_to": line.effective_to.isoformat() if line.effective_to else None,
             }
             for line in lines
         ]
@@ -1138,8 +1256,12 @@ def _release_eco(
                 unit=item["unit"],
                 alternate_group=item["alternate_group"],
                 alternate_priority=item["alternate_priority"],
+                reference_designators=line.reference_designators,
+                effective_from=line.effective_from,
+                effective_to=line.effective_to,
+                spec_recorded=True,
             )
-            for item in snapshot
+            for item, line in zip(snapshot, lines, strict=True)
         ]
         db.add(baseline)
         db.flush()
