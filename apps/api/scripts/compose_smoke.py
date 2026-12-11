@@ -67,7 +67,7 @@ def database_url() -> str:
 def check_database() -> None:
     with psycopg.connect(database_url()) as connection, connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM schema_migrations")
-        assert cursor.fetchone()[0] == 11, "Expected migrations 0001–0011"
+        assert cursor.fetchone()[0] == 13, "Expected migrations 0001–0013"
         cursor.execute("SELECT to_regclass('public.saved_searches')")
         assert cursor.fetchone()[0] == "saved_searches"
         cursor.execute("SELECT to_regclass('public.integration_deliveries')")
@@ -89,7 +89,36 @@ def check_database() -> None:
             "effective_to",
             "spec_recorded",
         }
-    record("PostgreSQL migrations 0001–0011")
+        cursor.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'integration_deliveries'
+              AND column_name IN ('projection', 'attempts', 'last_error', 'updated_at')
+            """
+        )
+        assert {row[0] for row in cursor.fetchall()} == {
+            "projection",
+            "attempts",
+            "last_error",
+            "updated_at",
+        }
+        cursor.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'document_revisions'
+              AND column_name IN ('checked_out_by', 'checked_out_at', 'checkout_expires_at')
+            """
+        )
+        assert {row[0] for row in cursor.fetchall()} == {
+            "checked_out_by",
+            "checked_out_at",
+            "checkout_expires_at",
+        }
+    record("PostgreSQL migrations 0001–0013")
 
 
 def check_keycloak() -> None:

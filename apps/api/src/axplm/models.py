@@ -143,6 +143,11 @@ class DocumentRevision(Base):
     created_by: Mapped[str] = mapped_column(String(200), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_by: Mapped[str] = mapped_column(String(200), nullable=False)
+    checked_out_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    checkout_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     document: Mapped[Document] = relationship(back_populates="revisions")
     files: Mapped[list[FileVersion]] = relationship(
@@ -363,6 +368,13 @@ class IntegrationDelivery(Base):
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    # 적용 시점에 모의 ERP/MES가 PLM 원본에서 읽어 보관한 업무 필드. 0012 이전 기록은 None.
+    projection: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
 
 
 class IdempotencyRecord(Base):

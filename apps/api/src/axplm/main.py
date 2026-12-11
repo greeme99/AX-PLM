@@ -6,18 +6,22 @@ import io
 import json
 from collections import deque
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta, timezone
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
-from sqlalchemy import false, or_, select
+from fastapi.responses import StreamingResponse
+from sqlalchemy import and_, exists, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from .auth import Principal, get_principal, require_any_role, require_service_role
 from .config import get_settings
 from .database import Base, engine, get_db
 from .errors import DomainError, domain_error_handler
+from .file_policy import allowed_extensions, served_content_type, validate_file_type
+from .integration_adapter import build_reconciliation, reprocess_delivery
 from .models import (
     Approval,
     AuditEvent,
@@ -29,9 +33,7 @@ from .models import (
     EngineeringChange,
     FileUploadSession,
     FileVersion,
-    IntegrationDelivery,
     ObjectRelation,
-    OutboxEvent,
     PartMaster,
     PartRevision,
     SavedSearch,
@@ -53,6 +55,9 @@ from .schemas import (
     ChangeCreate,
     ChangeImpactRead,
     ChangeRead,
+    CheckoutForceRelease,
+    CheckoutRead,
+    DeliveryReprocess,
     DigitalThreadRead,
     DocumentCreate,
     DocumentRead,
@@ -75,13 +80,17 @@ from .schemas import (
     SearchRead,
     SiteCreate,
     SiteRead,
+    SuggestRead,
     TransitionRequest,
 )
 from .search import OpenSearchBackend, SearchUnavailable, get_search_backend
 from .services import (
+    active_checkout,
+    add_audit,
     add_bom_line,
     analyze_change_impact,
     as_etag,
+    checkout_document_revision,
     create_change,
     create_document,
     create_document_revision,
@@ -91,9 +100,11 @@ from .services import (
     create_revision,
     create_site,
     decide_approval,
+    ensure_upload_allowed_by_checkout,
     explode_bom,
     finalize_file_upload_session,
     find_idempotent_response,
+    release_document_checkout,
     remember_idempotent_response,
     transition_change,
     transition_document_revision,
@@ -103,6 +114,10 @@ from .services import (
 from .storage import ObjectStorage, get_object_storage
 
 settings = get_settings()
+
+
+KST = timezone(timedelta(hours=9))
+SAVED_SEARCH_LIMIT = 50
 
 
 @asynccontextmanager
@@ -909,6 +924,9 @@ def post_file_upload_session(
         marker in payload.file_name for marker in ("/", "\\", "\x00")
     ):
         raise DomainError("INVALID_FILE_NAME", "File name must not contain a path", status_code=422)
+    allowed = allowed_extensions(settings.allowed_file_extensions)
+    validate_file_type(payload.file_name, payload.content_type, allowed)
+    ensure_upload_allowed_by_checkout(revision, principal.user_id)
     session_id = new_id()
     object_key = f"quarantine/{revision.document_id}/{revision.id}/{session_id}/{payload.file_name}"
     expires_delta = timedelta(minutes=settings.upload_session_minutes)
@@ -957,6 +975,7 @@ async def put_file_upload_content(
         raise DomainError(
             "UPLOAD_SESSION_FORBIDDEN", "Upload session belongs to another user", status_code=403
         )
+    ensure_upload_allowed_by_checkout(revision, principal.user_id)
     if upload.status != "AWAITING_UPLOAD":
         raise DomainError(
             "UPLOAD_SESSION_FINALIZED", "Upload session is already finalized", status_code=409
@@ -1139,6 +1158,171 @@ def list_file_versions(
             .order_by(FileVersion.version)
         ).all()
     )
+
+
+FAILED_UPLOAD_STATES = {"INFECTED", "ERROR", "EXPIRED"}
+
+
+@app.get(
+    "/api/v1/document-revisions/{revision_id}/upload-sessions/failed",
+    response_model=list[FileUploadRead],
+    tags=["documents"],
+)
+def list_failed_upload_sessions(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> list[dict]:
+    """감염·오류·만료 세션. 세션 단건 조회와 같이 비관리자는 본인 세션만 본다."""
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    now = datetime.now(UTC)
+    # 실패 조건을 SQL에서 먼저 걸러야 최근 성공 세션이 많아도 오래된 실패가 limit에 밀려나지 않는다.
+    query = select(FileUploadSession).where(
+        FileUploadSession.document_revision_id == revision_id,
+        or_(
+            FileUploadSession.status.in_(FAILED_UPLOAD_STATES),
+            (FileUploadSession.status == "AWAITING_UPLOAD") & (FileUploadSession.expires_at <= now),
+        ),
+    )
+    if "admin" not in principal.roles:
+        query = query.where(FileUploadSession.created_by == principal.user_id)
+    failed = []
+    for upload in db.scalars(query.order_by(FileUploadSession.created_at.desc()).limit(20)):
+        rendered = FileUploadRead.model_validate(upload).model_dump(mode="json")
+        if upload.status == "AWAITING_UPLOAD":
+            rendered["status"] = "EXPIRED"  # 스캐너가 아직 정리하지 않은 만료 세션
+        failed.append(rendered)
+    return failed
+
+
+@app.get("/api/v1/file-versions/{file_version_id}/content", tags=["documents"])
+def download_file_version(
+    file_version_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> StreamingResponse:
+    file_version = db.get(FileVersion, file_version_id)
+    if file_version is None:
+        raise DomainError("FILE_VERSION_NOT_FOUND", "File version was not found", status_code=404)
+    enforce_document_scope(principal, file_version.document_revision.document)
+    if file_version.scan_status != "CLEAN" or not file_version.object_key.startswith("documents/"):
+        raise DomainError(
+            "FILE_NOT_CLEAN", "Only clean controlled files can be downloaded", status_code=409
+        )
+    add_audit(
+        db,
+        actor=principal.user_id,
+        action="file_version.downloaded",
+        entity_type="FileVersion",
+        entity_id=file_version.id,
+        after={"sha256": file_version.sha256, "version": file_version.version},
+        correlation_id=correlation_id(request),
+    )
+    db.commit()
+    return StreamingResponse(
+        storage.iter_object(file_version.object_key),
+        media_type=served_content_type(file_version.file_name),
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename*=UTF-8''{quote(file_version.file_name, safe='')}"
+            ),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+    )
+
+
+def _checkout_view(revision: DocumentRevision, principal: Principal) -> dict:
+    holder = active_checkout(revision)
+    return {
+        "revision_id": revision.id,
+        "state": revision.state,
+        "checked_out_by": holder,
+        "checked_out_at": revision.checked_out_at if holder else None,
+        "expires_at": revision.checkout_expires_at if holder else None,
+        "held_by_me": holder is not None and holder == principal.user_id,
+        "can_force_release": holder is not None and "admin" in principal.roles,
+    }
+
+
+@app.get(
+    "/api/v1/document-revisions/{revision_id}/checkout",
+    response_model=CheckoutRead,
+    tags=["documents"],
+)
+def get_document_checkout(
+    revision_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    return _checkout_view(revision, principal)
+
+
+@app.post(
+    "/api/v1/document-revisions/{revision_id}/checkout",
+    response_model=CheckoutRead,
+    tags=["documents"],
+)
+def post_document_checkout(
+    revision_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality")),
+) -> dict:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    checkout_document_revision(
+        db, revision, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+    return _checkout_view(revision, principal)
+
+
+@app.post(
+    "/api/v1/document-revisions/{revision_id}/checkin",
+    response_model=CheckoutRead,
+    tags=["documents"],
+)
+def post_document_checkin(
+    revision_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("designer", "quality")),
+) -> dict:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    release_document_checkout(
+        db, revision, actor=principal.user_id, correlation_id=correlation_id(request)
+    )
+    return _checkout_view(revision, principal)
+
+
+@app.post(
+    "/api/v1/document-revisions/{revision_id}/checkout/force-release",
+    response_model=CheckoutRead,
+    tags=["documents"],
+)
+def post_document_checkout_force_release(
+    revision_id: str,
+    payload: CheckoutForceRelease,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("admin")),
+) -> dict:
+    revision = get_document_revision_or_404(db, revision_id)
+    enforce_document_scope(principal, revision.document)
+    release_document_checkout(
+        db,
+        revision,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+        force_reason=payload.reason,
+    )
+    return _checkout_view(revision, principal)
 
 
 @app.post(
@@ -1516,10 +1700,31 @@ def search_parts(
     limit: int = Query(default=25, ge=1, le=100),
     object_type: str | None = Query(default=None, pattern=r"^(PartMaster|Document)$"),
     classification: str | None = Query(default=None, min_length=1, max_length=50),
+    state: str | None = Query(
+        default=None, pattern=r"^(InWork|Review|Released|Superseded|Obsolete)$"
+    ),
+    site_id: str | None = Query(default=None, min_length=1, max_length=36),
+    project_id: str | None = Query(default=None, min_length=1, max_length=100),
+    updated_from: date | None = Query(default=None),
+    updated_to: date | None = Query(default=None),
     db: Session = Depends(get_db),
     principal: Principal = Depends(get_principal),
     search_backend: OpenSearchBackend | None = Depends(get_search_backend),
 ) -> dict:
+    if updated_from and updated_to and updated_from > updated_to:
+        raise DomainError(
+            "INVALID_DATE_RANGE", "updated_from must not be after updated_to", status_code=422
+        )
+    # 수정일은 KST(+09:00) 하루 기준이다. DB 비교는 UTC로 환산해 한다.
+    start = (
+        datetime.combine(updated_from, time.min, tzinfo=KST).astimezone(UTC)
+        if updated_from
+        else None
+    )
+    end = (
+        datetime.combine(updated_to, time.max, tzinfo=KST).astimezone(UTC) if updated_to else None
+    )
+
     def render(record: PartMaster | Document) -> dict:
         if isinstance(record, PartMaster):
             return {
@@ -1541,26 +1746,75 @@ def search_parts(
             "project_id": record.project_id,
         }
 
+    def revision_filter(model, revision_model, fk):
+        """State and update date apply to the latest revision (by created_at)."""
+        if state is None and start is None and end is None:
+            return None
+        newer = aliased(revision_model)
+        conditions = [
+            fk == model.id,
+            ~exists()
+            .where(
+                getattr(newer, fk.key) == model.id,
+                or_(
+                    newer.created_at > revision_model.created_at,
+                    and_(
+                        newer.created_at == revision_model.created_at,
+                        newer.id > revision_model.id,
+                    ),
+                ),
+            )
+            .correlate(model, revision_model),
+        ]
+        if state is not None:
+            conditions.append(revision_model.state == state)
+        if start is not None:
+            conditions.append(revision_model.updated_at >= start)
+        if end is not None:
+            conditions.append(revision_model.updated_at <= end)
+        return exists().where(*conditions)
+
+    def passing_ids(model, revision_model, fk, ids: list[str]) -> set[str]:
+        """One query per type: ids whose records satisfy the revision filter."""
+        clause = revision_filter(model, revision_model, fk)
+        if clause is None or not ids:
+            return set(ids)
+        return set(db.scalars(select(model.id).where(model.id.in_(ids), clause)).all())
+
+    has_extra = any(v is not None for v in (state, site_id, project_id, start, end))
     if search_backend is not None:
         try:
+            is_admin = "admin" in principal.roles
+            site_scope = None if is_admin else set(principal.site_ids)
+            if site_id is not None:
+                site_scope = {site_id} if site_scope is None else site_scope & {site_id}
+            # ponytail: state/date/project post-filtered in DB (wider fetch); index to push down
             hits = search_backend.search(
                 q,
-                site_ids=None if "admin" in principal.roles else set(principal.site_ids),
-                project_ids=None if "admin" in principal.roles else set(principal.project_ids),
+                site_ids=site_scope,
+                project_ids=None if is_admin else set(principal.project_ids),
                 object_type=object_type,
                 classification=classification,
-                limit=limit * 2,
+                limit=limit * (5 if has_extra else 2),
             )
-            items = []
+            part_ids = [h.object_id for h in hits if h.object_type == "PartMaster"]
+            document_ids = [h.object_id for h in hits if h.object_type == "Document"]
+            parts = {
+                r.id: r for r in db.scalars(select(PartMaster).where(PartMaster.id.in_(part_ids)))
+            }
+            documents = {
+                r.id: r for r in db.scalars(select(Document).where(Document.id.in_(document_ids)))
+            }
+            in_scope: dict[str, PartMaster | Document] = {}
             for hit in hits:
-                record = (
-                    db.get(PartMaster, hit.object_id)
-                    if hit.object_type == "PartMaster"
-                    else db.get(Document, hit.object_id)
-                    if hit.object_type == "Document"
-                    else None
+                record = (parts if hit.object_type == "PartMaster" else documents).get(
+                    hit.object_id
                 )
                 if record is None:
+                    continue
+                if site_id is not None and record.site_id != site_id:
+                    continue
+                if project_id is not None and record.project_id != project_id:
                     continue
                 try:
                     if isinstance(record, PartMaster):
@@ -1569,9 +1823,25 @@ def search_parts(
                         enforce_document_scope(principal, record)
                 except DomainError:
                     continue
-                items.append(render(record))
-                if len(items) == limit:
-                    break
+                in_scope[record.id] = record
+            if has_extra:
+                allowed = passing_ids(
+                    PartMaster,
+                    PartRevision,
+                    PartRevision.part_master_id,
+                    [i for i in in_scope if i in parts],
+                ) | passing_ids(
+                    Document,
+                    DocumentRevision,
+                    DocumentRevision.document_id,
+                    [i for i in in_scope if i in documents],
+                )
+            else:
+                allowed = set(in_scope)
+            items = []
+            for hit in hits:
+                if hit.object_id in allowed and len(items) < limit:
+                    items.append(render(in_scope[hit.object_id]))
             return {"items": items, "mode": "opensearch"}
         except SearchUnavailable:
             search_mode = "degraded-database"
@@ -1593,8 +1863,6 @@ def search_parts(
     )
     if object_type == "Document":
         part_statement = part_statement.where(false())
-    if classification is not None:
-        part_statement = part_statement.where(PartMaster.classification == classification)
     document_statement = (
         select(Document)
         .where(
@@ -1609,36 +1877,77 @@ def search_parts(
     if object_type == "PartMaster":
         document_statement = document_statement.where(false())
     if classification is not None:
+        part_statement = part_statement.where(PartMaster.classification == classification)
         document_statement = document_statement.where(Document.classification == classification)
-    if "admin" not in principal.roles:
-        part_statement = (
-            part_statement.where(PartMaster.site_id.in_(principal.site_ids))
-            if principal.site_ids
-            else part_statement.where(false())
-        )
-        document_statement = (
-            document_statement.where(Document.site_id.in_(principal.site_ids))
-            if principal.site_ids
-            else document_statement.where(false())
-        )
-        if principal.project_ids:
-            part_statement = part_statement.where(
-                or_(
-                    PartMaster.project_id.is_(None),
-                    PartMaster.project_id.in_(principal.project_ids),
-                )
-            )
-            document_statement = document_statement.where(
-                or_(
-                    Document.project_id.is_(None),
-                    Document.project_id.in_(principal.project_ids),
-                )
-            )
-        else:
-            part_statement = part_statement.where(PartMaster.project_id.is_(None))
-            document_statement = document_statement.where(Document.project_id.is_(None))
+    if site_id is not None:
+        part_statement = part_statement.where(PartMaster.site_id == site_id)
+        document_statement = document_statement.where(Document.site_id == site_id)
+    if project_id is not None:
+        part_statement = part_statement.where(PartMaster.project_id == project_id)
+        document_statement = document_statement.where(Document.project_id == project_id)
+    part_clause = revision_filter(PartMaster, PartRevision, PartRevision.part_master_id)
+    if part_clause is not None:
+        part_statement = part_statement.where(part_clause)
+    document_clause = revision_filter(Document, DocumentRevision, DocumentRevision.document_id)
+    if document_clause is not None:
+        document_statement = document_statement.where(document_clause)
+    part_statement = scope_statement(part_statement, PartMaster, principal)
+    document_statement = scope_statement(document_statement, Document, principal)
     records = [*db.scalars(part_statement).all(), *db.scalars(document_statement).all()]
     return {"items": [render(record) for record in records[:limit]], "mode": search_mode}
+
+
+def scope_statement(statement, model, principal: Principal):
+    """Restrict a PartMaster/Document query to the principal's site/project scope."""
+    if "admin" in principal.roles:
+        return statement
+    if not principal.site_ids:
+        return statement.where(false())
+    statement = statement.where(model.site_id.in_(principal.site_ids))
+    if principal.project_ids:
+        return statement.where(
+            or_(model.project_id.is_(None), model.project_id.in_(principal.project_ids))
+        )
+    return statement.where(model.project_id.is_(None))
+
+
+@app.get("/api/v1/search/suggest", response_model=SuggestRead, tags=["search"])
+def suggest_records(
+    q: str = Query(min_length=2, max_length=100),
+    limit: int = Query(default=8, ge=1, le=20),
+    object_type: str | None = Query(default=None, pattern=r"^(PartMaster|Document)$"),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
+    # ponytail: DB prefix match on number/title; swap to OpenSearch completion suggester at volume
+    if len(q.strip()) < 2:
+        raise DomainError("QUERY_TOO_SHORT", "q must have at least 2 characters", status_code=422)
+    escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    prefix = f"{escaped}%"
+    items: list[dict] = []
+    for model, number_col, title_col, kind in (
+        (PartMaster, PartMaster.part_number, PartMaster.name, "PartMaster"),
+        (Document, Document.document_number, Document.title, "Document"),
+    ):
+        if object_type not in (None, kind):
+            continue
+        statement = (
+            select(model)
+            .where(
+                or_(
+                    number_col.ilike(prefix, escape="\\"),
+                    title_col.ilike(prefix, escape="\\"),
+                )
+            )
+            .order_by(number_col)
+            .limit(limit)
+        )
+        for record in db.scalars(scope_statement(statement, model, principal)).all():
+            number = record.part_number if kind == "PartMaster" else record.document_number
+            title = record.name if kind == "PartMaster" else record.title
+            items.append({"object_type": kind, "id": record.id, "number": number, "title": title})
+    items.sort(key=lambda item: item["number"])
+    return {"items": items[:limit]}
 
 
 @app.get("/api/v1/search/saved", response_model=list[SavedSearchRead], tags=["search"])
@@ -1660,14 +1969,21 @@ def create_saved_search(
     db: Session = Depends(get_db),
     principal: Principal = Depends(get_principal),
 ) -> SavedSearch:
+    # ponytail: 동시 요청이면 한도를 약간 넘을 수 있다(소프트 한도). 엄격히 하려면 사용자 행 잠금.
+    owned = db.scalar(
+        select(func.count()).where(SavedSearch.owner_id == principal.user_id)
+    )
+    if owned >= SAVED_SEARCH_LIMIT:
+        raise DomainError(
+            "SAVED_SEARCH_LIMIT",
+            f"At most {SAVED_SEARCH_LIMIT} saved searches are allowed",
+            status_code=409,
+        )
     saved = SavedSearch(
         owner_id=principal.user_id,
         name=payload.name.strip(),
         query=payload.query.strip(),
-        filters={
-            "object_type": payload.filters.get("object_type"),
-            "classification": payload.filters.get("classification"),
-        },
+        filters=payload.filters,
     )
     db.add(saved)
     try:
@@ -1717,59 +2033,34 @@ def get_audit_events(
 
 @app.get("/api/v1/integrations/reconciliation", tags=["integrations"])
 def get_integration_reconciliation(
+    limit: int = Query(default=200, ge=1, le=1000),
     db: Session = Depends(get_db),
     _: Principal = Depends(require_any_role("admin", "auditor")),
 ) -> dict:
-    release_events = db.scalars(
-        select(OutboxEvent)
-        .where(OutboxEvent.event_type == "com.axplm.product.released.v1")
-        .order_by(OutboxEvent.created_at.desc())
-    ).all()
-    rows = db.execute(
-        select(
-            IntegrationDelivery.event_id,
-            IntegrationDelivery.event_type,
-            IntegrationDelivery.target_system,
-            IntegrationDelivery.status,
-            IntegrationDelivery.payload_hash,
-            IntegrationDelivery.received_at,
-        ).order_by(IntegrationDelivery.received_at.desc())
-    ).all()
-    targets: dict[str, dict] = {}
-    for row in rows:
-        item = targets.setdefault(
-            row.event_id,
-            {
-                "event_id": row.event_id,
-                "event_type": row.event_type,
-                "payload_hash": row.payload_hash,
-                "targets": {},
-                "received_at": row.received_at,
-            },
-        )
-        item["targets"][row.target_system] = row.status
-    for event in release_events:
-        targets.setdefault(
-            event.id,
-            {
-                "event_id": event.id,
-                "event_type": event.event_type,
-                "payload_hash": None,
-                "targets": {},
-                "received_at": event.created_at,
-            },
-        )
-    deliveries = list(targets.values())
-    for item in deliveries:
-        item["reconciled"] = (
-            item["targets"].get("ERP") == "APPLIED" and item["targets"].get("MES") == "APPLIED"
-        )
+    # auditor는 감사 목적상 사업장 범위 없이 전사 대사 결과를 읽기 전용으로 본다(결정 2026-12-10).
+    return build_reconciliation(db, limit)
+
+
+@app.post("/api/v1/integrations/deliveries/{event_id}/reprocess", tags=["integrations"])
+def post_integration_reprocess(
+    event_id: str,
+    payload: DeliveryReprocess,
+    request: Request,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_any_role("admin")),
+) -> dict:
+    delivery = reprocess_delivery(
+        db,
+        event_id,
+        payload.target_system,
+        actor=principal.user_id,
+        correlation_id=correlation_id(request),
+    )
     return {
-        "delivery_count": len(rows),
-        "event_count": len(deliveries),
-        "reconciled_count": sum(1 for item in deliveries if item["reconciled"]),
-        "pending_count": sum(1 for item in deliveries if not item["reconciled"]),
-        "items": deliveries,
+        "event_id": delivery.event_id,
+        "target_system": delivery.target_system,
+        "status": delivery.status,
+        "attempts": delivery.attempts,
     }
 
 

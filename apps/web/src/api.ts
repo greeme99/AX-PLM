@@ -9,17 +9,20 @@ import type {
   ChangeImpact,
   ChangePage,
   DigitalThread,
+  DocumentCheckout,
   DocumentFileVersion,
   DocumentPage,
   DocumentRecord,
   DocumentRevisionRecord,
   FileUploadSession,
   IntegrationReconciliation,
+  IntegrationTarget,
   Part,
   PartPage,
   Revision,
   SearchResult,
   SearchFilters,
+  SuggestItem,
   SavedSearch,
   SiteRecord,
   BomRedline,
@@ -139,15 +142,58 @@ export function getUploadSession(sessionId: string, signal?: AbortSignal): Promi
   return request(`/api/v1/file-upload-sessions/${sessionId}`, { signal });
 }
 
+export function getFailedUploads(revisionId: string, signal?: AbortSignal): Promise<FileUploadSession[]> {
+  return request(`/api/v1/document-revisions/${revisionId}/upload-sessions/failed`, { signal });
+}
+
+export async function downloadFileVersion(fileVersionId: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/file-versions/${encodeURIComponent(fileVersionId)}/content`, { headers: authHeaders() });
+  if (!response.ok) {
+    let message = '파일을 내려받지 못했습니다.';
+    try { const body = await response.json() as ApiError; message = body.message || message; } catch { /* Keep a safe fallback message. */ }
+    throw new AxPlmApiError(message, 'FILE_DOWNLOAD_FAILED', response.headers.get('X-Correlation-ID') ?? '');
+  }
+  return response.blob();
+}
+
+export function getDocumentCheckout(revisionId: string, signal?: AbortSignal): Promise<DocumentCheckout> {
+  return request(`/api/v1/document-revisions/${revisionId}/checkout`, { signal });
+}
+
+export function changeDocumentCheckout(revisionId: string, action: 'checkout' | 'checkin'): Promise<DocumentCheckout> {
+  return request(`/api/v1/document-revisions/${revisionId}/${action}`, { method: 'POST' });
+}
+
+export function forceReleaseCheckout(revisionId: string, reason: string): Promise<DocumentCheckout> {
+  return request(`/api/v1/document-revisions/${revisionId}/checkout/force-release`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function getIntegrationReconciliation(signal?: AbortSignal): Promise<IntegrationReconciliation> {
   return request('/api/v1/integrations/reconciliation', { signal });
 }
 
+export function reprocessDelivery(eventId: string, targetSystem: IntegrationTarget): Promise<{ event_id: string; target_system: IntegrationTarget; status: string; attempts: number }> {
+  return request(`/api/v1/integrations/deliveries/${encodeURIComponent(eventId)}/reprocess`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_system: targetSystem }),
+  });
+}
+
+export const FILTER_KEYS = ['object_type', 'classification', 'state', 'site_id', 'project_id', 'updated_from', 'updated_to'] as const;
+
 export function searchRecords(query: string, signal?: AbortSignal, filters: SearchFilters = {}): Promise<SearchResult> {
   const params = new URLSearchParams({ q: query, limit: '100' });
-  if (filters.object_type) params.set('object_type', filters.object_type);
-  if (filters.classification) params.set('classification', filters.classification);
+  for (const key of FILTER_KEYS) if (filters[key]) params.set(key, filters[key] as string);
   return request(`/api/v1/search?${params}`, { signal });
+}
+
+export function suggestRecords(query: string, signal?: AbortSignal): Promise<{ items: SuggestItem[] }> {
+  return request(`/api/v1/search/suggest?${new URLSearchParams({ q: query })}`, { signal });
 }
 
 export function getSavedSearches(signal?: AbortSignal): Promise<SavedSearch[]> {
@@ -158,7 +204,7 @@ export function createSavedSearch(name: string, query: string, filters: SearchFi
   return request('/api/v1/search/saved', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, query, filters: { object_type: filters.object_type || null, classification: filters.classification || null } }),
+    body: JSON.stringify({ name, query, filters: Object.fromEntries(FILTER_KEYS.map((key) => [key, filters[key] || null])) }),
   });
 }
 
